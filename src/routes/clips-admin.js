@@ -19,6 +19,7 @@ import {
   isRemote,
   videoSource,
 } from '../media.js';
+import { proxyObject } from '../storage/proxy.js';
 import { LlmError, llmConfigured } from '../openrouter.js';
 import { autoAnalyze, facesStatus, removeFaces, startAnalysis, startIdentification } from '../studio/faces.js';
 import { studioCapabilities } from '../studio/render.js';
@@ -123,7 +124,11 @@ clipsAdminRouter.get(
     if (!v.file_name) throw new HttpError(404, 'Aucun fichier vidéo.');
     const src = await videoSource(v.file_name, { expiresS: 3600 });
     res.set('Cache-Control', 'private, no-store');
-    if (isRemote(src)) return res.redirect(302, src); // in the bucket: the browser reads it there (Range handled, no traffic through the server)
+    // in the bucket: streamed through the server (Range passed on), since the admin page only plays media from its own origin
+    if (isRemote(src)) {
+      if (!(await proxyObject(req, res, src, { headers: { 'Cache-Control': 'private, no-store' } })) && !res.headersSent) res.status(404).json({ error: 'Fichier introuvable dans le bucket.' });
+      return;
+    }
     res.sendFile(src, { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store' } }, (err) => {
       if (err && !res.headersSent) res.status(404).json({ error: 'Fichier introuvable sur le serveur.' });
     });
