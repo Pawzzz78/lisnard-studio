@@ -1,7 +1,8 @@
 // Uniquification des clips de la bibliothèque : une deuxième passe ffmpeg (micro-transforms invisibles)
 // clé sur (clip, personne), pour que chaque personne qui télécharge un clip obtienne son propre fichier.
 //
-//   <STORAGE_DIR>/library/variants/<clipId>_<who16>_<niveau>.mp4   (+ sidecar .json)
+//   variants/<clipId>_<who16>_<niveau>.mp4 dans la bibliothèque : sur le volume (<STORAGE_DIR>/library/variants/, + sidecar .json)
+//   ou dans le bucket S3 (library/variants/…), voir store.js ; l'encodage se fait toujours sur le volume (.part) puis le fichier est rangé.
 //
 // Le seed est tiré de (clip, personne) : la même personne re-télécharge toujours le même fichier (mis en
 // cache sur le volume), une autre personne obtient un autre fichier. Aucune table de base : les fichiers
@@ -13,6 +14,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { buildUniqArgs, seedFrom, uniqCapabilities } from '../studio/uniquify.js';
 import { storageDir } from '../media.js';
+import { listFiles, onBucket, putFrom, removeFile, statFile } from './store.js';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Number(v) : d);
 
@@ -32,7 +34,8 @@ export const uniqConfig = () => {
 export const variantsDir = () => path.join(storageDir(), 'library', 'variants');
 const ID = /^[0-9a-f]{24}$/;
 const whoOf16 = (who) => String(who).slice(0, 16);
-const variantPath = (id, who, level) => path.join(variantsDir(), `${id}_${whoOf16(who)}_${level}.mp4`);
+const variantName = (id, who, level) => `variants/${id}_${whoOf16(who)}_${level}.mp4`;
+const variantPath = (id, who, level) => path.join(variantsDir(), `${id}_${whoOf16(who)}_${level}.mp4`); // local: sidecar and encoding
 const sidecarOf = (file) => `${file}.json`;
 // `.part` (pas `.mp4`) : un encodage en cours n'est ni compté, ni évincé, ni servi comme une variante
 const partOf = (file) => `${file}.part`;
@@ -47,11 +50,12 @@ export const resetUniqState = () => {
 
 // --- état des fichiers -----------------------------------------------------------------------------
 
-/** Fichier prêt de la variante de `who` pour ce clip : chemin, ou null. */
+/** Variante prête de `who` pour ce clip : son nom dans la bibliothèque (à servir avec store.serveFile), ou null. */
 export async function variantFile(id, who) {
   if (!ID.test(String(id)) || !who) return null;
-  const file = variantPath(id, who, uniqConfig().level);
-  return fs.stat(file).then((s) => (s.isFile() ? file : null), () => null);
+  const name = variantName(id, who, uniqConfig().level);
+  // the bucket out of reach: no variant, the original is served (a download never fails)
+  return (await statFile(name).catch(() => null)) ? name : null;
 }
 
 /** Supprime toutes les variantes d'un clip (fichiers, sidecars et jobs en cours). */
@@ -65,11 +69,10 @@ export async function removeVariants(id) {
     job.cancel?.();
   }
   const names = await fs.readdir(variantsDir()).catch(() => []);
-  await Promise.all(
-    names
-      .filter((n) => n.startsWith(`${id}_`))
-      .map((n) => fs.rm(path.join(variantsDir(), n), { force: true })),
-  );
+  await Promise.all(names.filter((n) => n.startsWith(`${id}_`)).map((n) => fs.rm(path.join(variantsDir(), n), { force: true }))); // sidecars, .part
+  const stored = await listFiles(`variants/${id}_`).catch(() => []);
+  await Promise.all(stored.map((f) => removeFile(f.name)));
+  bytesAt = 0;
 }
 
 // --- file de préparation ---------------------------------------------------------------------------
@@ -114,7 +117,7 @@ const ERROR_TTL_MS = 15 * 60_000;
 /**
  * Met une variante en file si besoin. Idempotent : prête → `ready`, déjà en cours → son statut,
  * file pleine ou ffmpeg incomplet → `skipped` (le fichier original reste servi).
- * `file` : chemin du fichier canonique du clip (déjà vérifié par l'appelant).
+ * `file` : entrée ffmpeg du fichier canonique du clip (chemin local ou lien signé du bucket, déjà vérifié par l'appelant).
  */
 export async function ensureVariant({ id, who, file, quality, durationS }) {
   const cfg = uniqConfig();
@@ -159,6 +162,7 @@ async function runVariant(job) {
   const level = uniqConfig().level;
   const out = variantPath(job.id, job.who, level);
   const tmp = partOf(out);
+  const name = variantName(job.id, job.who, level);
   const orphan = () => jobs.get(key) !== job; // clip supprimé ou recréé : removeVariants a retiré le job
   try {
     if (orphan()) return;
@@ -179,8 +183,9 @@ async function runVariant(job) {
     job.cancel = run.cancel;
     await run.promise;
     if (orphan()) return;
-    await fs.rename(tmp, out);
-    await fs.writeFile(sidecarOf(out), JSON.stringify({ clip: job.id, who: whoOf16(job.who), level, seed: job.seed, at: new Date().toISOString() }));
+    await putFrom(name, tmp); // on the volume (rename) or into the bucket
+    if (orphan()) return removeFile(name); // clip removed during the upload
+    if (!onBucket()) await fs.writeFile(sidecarOf(out), JSON.stringify({ clip: job.id, who: whoOf16(job.who), level, seed: job.seed, at: new Date().toISOString() }));
     job.status = 'done';
     jobs.delete(key); // le fichier fait foi : une variante évincée plus tard sera simplement re-préparée
     bytesAt = 0;
@@ -238,20 +243,13 @@ function runFfmpeg(args, total, { onProgress, timeoutMs }) {
 /** Plafond de variantes par clip : les plus anciennes partent (les sidecars aussi). */
 async function evictOldest(id) {
   const cfg = uniqConfig();
-  const dir = variantsDir();
-  const names = (await fs.readdir(dir).catch(() => [])).filter((n) => n.startsWith(`${id}_`) && n.endsWith('.mp4'));
-  if (names.length <= cfg.maxPerClip) return;
-  const ranked = await Promise.all(
-    names.map(async (n) => ({
-      n,
-      m: (await fs.stat(path.join(dir, n)).catch(() => null))?.mtimeMs ?? 0,
-    })),
-  );
-  ranked.sort((a, b) => a.m - b.m);
+  const files = await listFiles(`variants/${id}_`);
+  if (files.length <= cfg.maxPerClip) return;
+  files.sort((a, b) => a.modified - b.modified);
   await Promise.all(
-    ranked
-      .slice(0, ranked.length - cfg.maxPerClip)
-      .map(({ n }) => Promise.all([fs.rm(path.join(dir, n), { force: true }), fs.rm(path.join(dir, `${n}.json`), { force: true })])),
+    files
+      .slice(0, files.length - cfg.maxPerClip)
+      .map((f) => Promise.all([removeFile(f.name), fs.rm(path.join(variantsDir(), `${f.name.slice('variants/'.length)}.json`), { force: true })])),
   );
 }
 
@@ -260,16 +258,10 @@ async function evictOldest(id) {
 let bytesAt = 0;
 let bytesValue = null;
 
-/** Poids des variantes sur le volume (mis en cache 60 s) : compté dans le budget de la bibliothèque. */
+/** Poids des variantes (volume et bucket, mis en cache 60 s) : compté dans le budget de la bibliothèque. */
 export async function variantsBytes() {
   if (Date.now() - bytesAt < 60_000 && bytesValue !== null) return bytesValue;
-  const dir = variantsDir();
-  const names = (await fs.readdir(dir).catch(() => [])).filter((n) => n.endsWith('.mp4'));
-  let total = 0;
-  for (const n of names) {
-    const st = await fs.stat(path.join(dir, n)).catch(() => null);
-    if (st?.isFile()) total += st.size;
-  }
+  const total = (await listFiles('variants/')).reduce((n, f) => n + f.size, 0);
   bytesAt = Date.now();
   bytesValue = total;
   return total;
@@ -281,20 +273,19 @@ export async function variantsBytes() {
  */
 export async function sweepVariants(activeIds, now = Date.now()) {
   const dir = variantsDir();
-  const names = await fs.readdir(dir).catch(() => []);
   const stale = [];
-  for (const n of names) {
+  for (const n of await fs.readdir(dir).catch(() => [])) {
     if (n.endsWith('.part')) {
       const st = await fs.stat(path.join(dir, n)).catch(() => null);
       if (st && now - st.mtimeMs > 2 * uniqConfig().timeoutMs) stale.push(n);
-    } else if (n.endsWith('.mp4') && !activeIds.has(n.split('_')[0])) {
-      stale.push(n, `${n}.json`);
-    }
+    } else if (n.endsWith('.json') && !activeIds.has(n.split('_')[0])) stale.push(n);
   }
   await Promise.all(stale.map((n) => fs.rm(path.join(dir, n), { force: true })));
-  if (stale.length) {
+  const gone = (await listFiles('variants/')).filter((f) => !activeIds.has(f.name.slice('variants/'.length).split('_')[0]));
+  await Promise.all(gone.map((f) => removeFile(f.name)));
+  if (stale.length || gone.length) {
     bytesAt = 0;
     bytesValue = null;
   }
-  return stale.filter((n) => n.endsWith('.mp4')).length;
+  return gone.length;
 }

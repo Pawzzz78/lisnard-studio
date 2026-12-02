@@ -562,7 +562,7 @@ Troisième section du site, `/bibliotheque/` : les clips créés dans le studio,
   lisibles et synchrones). Les valeurs sont tirées au hasard dans des bandes calibrées (inspirées du profil « soft » de
   https://github.com/Hostlife22/video-uniquifier, renforcées par mesure : en `gentle`, couleur ≤ 2,5 % ; en `medium`, plus marqué,
   jusqu'à 4,5 % de saturation) ; niveau `gentle` par défaut, `medium` possible. Les versions préparées sont
-  dans `<STORAGE_DIR>/library/variants/` : `LIBRARY_UNIQ_MAX_PER_CLIP` par clip (25, les plus anciennes partent), supprimées avec le clip,
+  dans `library/variants/` (bucket, ou `<STORAGE_DIR>/library/variants/` sans bucket) : `LIBRARY_UNIQ_MAX_PER_CLIP` par clip (25, les plus anciennes partent), supprimées avec le clip,
   comptées dans le budget de stockage de la bibliothèque. La préparation suit la lecture du clip (la personne regarde l'aperçu pendant que sa
   version se prépare) ; au clic sur « Télécharger », si la version n'est pas encore prête, un court délai l'annonce. Si la deuxième passe
   échoue, la personne est prévenue (motif affiché, bouton « Réessayer ») et reçoit la version standard — **un téléchargement n'échoue jamais**.
@@ -573,10 +573,18 @@ Troisième section du site, `/bibliotheque/` : les clips créés dans le studio,
 - **Propriétaire, sans compte** : adhérent connecté (empreinte de son identifiant SSO) ou, si le studio est ouvert à tous, un cookie signé `own`
   posé à la première action. Seule une empreinte HMAC (`OWNER_KEY_SECRET`, sinon `SESSION_SECRET`) est stockée ; elle n'est jamais renvoyée au public.
   En mode adhérents, consulter et télécharger restent ouverts à tous ; publier, noter, republier et signaler demandent la connexion.
-- **Stockage** : `<STORAGE_DIR>/library/<id>.mp4` (lien physique vers le rendu, sans copie) et une affiche JPEG. La vidéo est gardée
+- **Stockage** : avec le bucket S3 (`S3_BUCKET`, voir « Stockage » des interviews), les vidéos de la bibliothèque y sont rangées
+  (`library/<id>.mp4`, `library/<id>.noend.mp4` pour la version sans écran de fin, `library/variants/…` pour les versions uniques) et le
+  serveur les lit là pour les servir (flux transmis avec Range : même adresse, même nom de téléchargement, même comptage des octets par
+  connexion qu'avant, aucun réglage CORS) ; ffmpeg (coupe de l'écran de fin, versions uniques) les lit par lien signé et les encode sur le
+  volume avant de les ranger. Les affiches et visuels de fin (quelques Ko) restent sur le volume. Une vidéo encore sur le volume (d'avant
+  le bucket, ou dont l'envoi a échoué) est lue de là en priorité, puis rangée dans le bucket par la maintenance (toutes les 10 minutes) ;
+  les objets d'un clip supprimé ou archivé partent avec lui, et la maintenance efface ceux qu'aucun clip n'utilise (plus d'une heure).
+  Code : `src/library/store.js` ; test : `test/library-bucket.test.js`. Sans bucket : `<STORAGE_DIR>/library/<id>.mp4` (lien physique
+  vers le rendu, sans copie) et une affiche JPEG, comme avant. La vidéo est gardée
   `LIBRARY_RETENTION_DAYS` jours (**30**), puis archivée : seuls les réglages restent, et « Recréer » refait la vidéo (mêmes limites qu'un rendu du
-  studio ; refusé si l'interview a été remplacée, « Modifier » est alors proposé). Plafonds : `LIBRARY_MAX_MB` au total (1 500 Mo), espace libre minimal
-  du volume, `LIBRARY_MAX_PER_OWNER` vidéos par personne (30), publications par heure, volume téléchargé par connexion et par heure.
+  studio ; refusé si l'interview a été remplacée, « Modifier » est alors proposé). Plafonds : `LIBRARY_MAX_MB` au total (20 000 Mo avec le bucket, soit
+  environ 0,30 $ par mois ; 1 500 Mo sans), espace libre minimal du volume (sans bucket seulement), `LIBRARY_MAX_PER_OWNER` vidéos par personne (30), publications par heure, volume téléchargé par connexion et par heure.
 - **Modération** (admin → « Bibliothèque ») : signalements (un par personne, masquage automatique à `LIBRARY_AUTOHIDE_REPORTS`, 0 pour jamais),
   masquer un clip ou tous les clips d'un auteur, archiver la vidéo, supprimer. « Effacer mes données » (onglet « Mes clips ») supprime tout ce qui se
   rattache à la personne.

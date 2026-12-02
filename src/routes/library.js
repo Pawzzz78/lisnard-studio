@@ -7,6 +7,7 @@ import {
   SORTS, clipFile, clipPoster, clipRequest, countDownload, deleteClip, deleteOwnerData, downloadName, getClip, libraryConfig, listMine, listPublic,
   mediaClip, present, withoutEndCard, cardOf, publishFromJob, rate, recreate, report, repost, setVisibility,
 } from '../library/library.js';
+import { inputOf, serveFile } from '../library/store.js';
 import { ensureVariant, variantFile, variantState } from '../library/uniq.js';
 import { clearOwner, libraryConfigured, optionalOwner, requireOwner } from '../library/owner.js';
 import { getJob } from '../studio/render.js';
@@ -132,11 +133,10 @@ libraryRouter.get(
       if (who) target = (await variantFile(row.id, who)) ?? file; // la version unique de la personne, sinon l'original
     }
     const headers = { 'Cache-Control': 'private, max-age=3600', 'Content-Type': 'video/mp4' };
-    const done = (err) => {
-      if (err && !res.headersSent) res.status(404).json({ error: 'Clip introuvable.' });
-    };
-    if (download) res.download(target, noEnd ? downloadName(row).replace(/\.mp4$/, '-sans-fin.mp4') : downloadName(row), { headers }, done);
-    else res.sendFile(target, { acceptRanges: true, headers }, done);
+    const filename = noEnd ? downloadName(row).replace(/\.mp4$/, '-sans-fin.mp4') : downloadName(row);
+    // on the volume or streamed from the bucket (Range passed on): same address, file name and byte count either way
+    const sent = await serveFile(req, res, target, { download, filename, headers });
+    if (!sent && !res.headersSent) res.status(404).json({ error: 'Clip introuvable.' });
   }),
 );
 
@@ -167,7 +167,7 @@ libraryRouter.post(
     const st = await variantState(row.id, who);
     if (['ready', 'queued', 'running'].includes(st.state)) return res.json(st); // rien de nouveau : le quota n'est pas consommé
     if (!variantLimiter.take(`variant:${ipKey(req.ip)}`, 120)) throw new HttpError(429, 'Trop de préparations pour le moment : réessaie plus tard.');
-    res.json(await ensureVariant({ id: row.id, who, file, quality: row.quality, durationS: Number(row.duration_s) }));
+    res.json(await ensureVariant({ id: row.id, who, file: await inputOf(file), quality: row.quality, durationS: Number(row.duration_s) }));
   }),
 );
 
