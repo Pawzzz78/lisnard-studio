@@ -38,7 +38,7 @@ export function wallConfig() {
     hashtag: String(process.env.WALL_HASHTAG ?? 'projetlisnard').replace(/^#/, '').trim().toLowerCase() || 'projetlisnard',
     max: Math.min(60, Math.max(3, Math.trunc(num(process.env.WALL_MAX, 13)))), // taille du classement : les N meilleurs clips
     results: Math.min(1000, Math.max(10, Math.trunc(num(process.env.WALL_RESULTS, 100)))),
-    refreshHours: Math.max(0, num(process.env.WALL_REFRESH_HOURS, 24)), // 0 : seulement à la demande
+    refreshHours: Math.max(0, num(process.env.WALL_REFRESH_HOURS, 72)), // every 3 days; 0: only on demand
     weights: w.length === 3 && w.every((x) => Number.isFinite(x) && x >= 0) ? w : [1, 10, 50],
   };
 }
