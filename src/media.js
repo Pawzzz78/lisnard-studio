@@ -1,9 +1,10 @@
 /**
- * Fichiers vidéo du studio de clips : stockage sur disque (volume Railway monté sur STORAGE_DIR), dépôt par morceaux
- * (reprise possible après une coupure, pas de limite de durée de requête) et vérification avec ffprobe.
+ * Fichiers vidéo du studio de clips : dépôt par morceaux sur le volume (reprise possible après une coupure, pas de limite de durée
+ * de requête), vérification avec ffprobe, puis rangement dans le bucket S3 s'il est configuré (src/storage/bucket.js).
  *
  *   <STORAGE_DIR>/uploads/<id>.part   dépôt en cours
- *   <STORAGE_DIR>/videos/<id>.<ext>   fichier validé (mp4, mkv ou webm)
+ *   <STORAGE_DIR>/videos/<id>.<ext>   fichier validé (mp4, mkv ou webm), le temps de l'envoyer au bucket (ou pour de bon, sans bucket)
+ *   bucket : videos/<id>.<ext>        fichier validé, lu par ffmpeg et le navigateur via des liens signés temporaires
  *
  * Les noms de fichiers viennent uniquement de l'identifiant YouTube (11 caractères sûrs) : jamais d'un nom envoyé par le client.
  */
@@ -12,6 +13,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { HttpError } from './http-error.js';
+import { bucketConfig, deleteObject, headObject, presignGet, putFile } from './storage/bucket.js';
 
 const run = promisify(execFile);
 
@@ -32,6 +34,37 @@ export const partPath = (youtubeId) => path.join(storageDir(), 'uploads', `${saf
 export function videoFilePath(name) {
   if (!/^[A-Za-z0-9_-]{11}\.(mp4|mkv|webm)$/.test(String(name))) throw new HttpError(404, 'Fichier introuvable.');
   return path.join(storageDir(), 'videos', name);
+}
+
+export const bucketKey = (name) => `videos/${name}`;
+const isFile = (file) => fs.stat(file).then((s) => s.isFile() && s.size > 0, () => false);
+
+/**
+ * Où ffmpeg (ou le navigateur) lit le fichier d'une interview : le chemin sur le volume s'il y est encore, sinon un lien signé du bucket
+ * valable `expiresS` secondes (12 h par défaut : un long rendu ou une analyse des visages peut relire le fichier tout du long).
+ */
+export async function videoSource(name, { expiresS = 12 * 3600 } = {}) {
+  const local = videoFilePath(name);
+  if (await isFile(local)) return local;
+  const cfg = bucketConfig();
+  return cfg ? presignGet(cfg, bucketKey(name), { expiresS }) : local;
+}
+export const isRemote = (src) => /^https?:\/\//.test(String(src));
+/** Options d'entrée ffmpeg à placer avant `-i src` : reconnexion si le fichier est lu dans le bucket (rien pour un fichier local). */
+export const inputOpts = (src) => (isRemote(src) ? ['-reconnect', '1', '-reconnect_delay_max', '5'] : []);
+
+/**
+ * Range un fichier validé du volume dans le bucket : envoi, contrôle de la taille, puis suppression de la copie locale.
+ * Sans bucket, ou si l'envoi échoue, le fichier reste sur le volume (lu de là) ; l'envoi est retenté par moveVolumeToBucket.
+ */
+export async function storeInBucket(name, { cfg = bucketConfig() } = {}) {
+  if (!cfg) return false;
+  const local = videoFilePath(name);
+  const size = await putFile(cfg, bucketKey(name), local, { contentType: name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.webm') ? 'video/webm' : 'video/x-matroska' });
+  const there = await headObject(cfg, bucketKey(name));
+  if (there !== size) throw new Error(`Bucket : taille de ${name} incorrecte après l'envoi (${there} au lieu de ${size}).`);
+  await fs.rm(local, { force: true });
+  return true;
 }
 
 /** Version of an interview file: changes when the admin replaces the video. */
@@ -152,14 +185,20 @@ export function finishUpload(youtubeId, expectedSize) {
     const name = `${safeId(youtubeId)}.${meta.ext}`;
     await fs.rename(part, videoFilePath(name)); // replaces a same-extension file in one step
     await removeFinalFiles(youtubeId, meta.ext); // une seule version à la fois
+    await storeInBucket(name).catch((e) => console.warn(`${name} gardé sur le volume : ${e.message}`));
     return { ...meta, name, size: have };
   });
 }
 
-const removeFinalFiles = (youtubeId, keepExt = null) =>
-  Promise.all(EXTENSIONS.filter((ext) => ext !== keepExt).map((ext) => fs.rm(path.join(storageDir(), 'videos', `${safeId(youtubeId)}.${ext}`), { force: true })));
+async function removeFinalFiles(youtubeId, keepExt = null) {
+  const names = EXTENSIONS.filter((ext) => ext !== keepExt).map((ext) => `${safeId(youtubeId)}.${ext}`);
+  await Promise.all(names.map((name) => fs.rm(path.join(storageDir(), 'videos', name), { force: true })));
+  const cfg = bucketConfig();
+  // an object the bucket fails to delete now is removed later by moveVolumeToBucket (no row points to it any more)
+  if (cfg) await Promise.all(names.map((name) => deleteObject(cfg, bucketKey(name)).catch((e) => console.warn(e.message))));
+}
 
-/** Supprime le fichier (toutes extensions) et un éventuel dépôt en cours. */
+/** Supprime le fichier (toutes extensions, sur le volume et dans le bucket) et un éventuel dépôt en cours. */
 export async function removeVideoFiles(youtubeId) {
   await Promise.all([removeFinalFiles(youtubeId), fs.rm(partPath(youtubeId), { force: true })]);
 }

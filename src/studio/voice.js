@@ -1,6 +1,7 @@
 // Pauses in an interview's audio (ffmpeg silencedetect), found once per video file and kept in the database: subtitles skip them
 import { spawn } from 'node:child_process';
 import { pool } from '../db.js';
+import { inputOpts } from '../media.js';
 
 export const VOICE = { noiseDb: -32, minSilenceS: 0.18, timeoutMs: 15 * 60 * 1000 };
 
@@ -24,7 +25,7 @@ export function parseSilences(text) {
 
 function detect(file) {
   return new Promise((resolve, reject) => {
-    const args = ['-hide_banner', '-nostats', '-vn', '-i', file, '-af', `silencedetect=noise=${VOICE.noiseDb}dB:d=${VOICE.minSilenceS}`, '-f', 'null', '-'];
+    const args = ['-hide_banner', '-nostats', '-vn', ...inputOpts(file), '-i', file, '-af', `silencedetect=noise=${VOICE.noiseDb}dB:d=${VOICE.minSilenceS}`, '-f', 'null', '-'];
     const p = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
     let err = '';
     const timer = setTimeout(() => p.kill('SIGKILL'), VOICE.timeoutMs);

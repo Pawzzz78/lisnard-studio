@@ -1865,8 +1865,9 @@ async function renderSync() {
       h('div', { class: 'stat' }, h('div', { class: 'n' }, String(files.waiting)), h('div', { class: 'l' }, 'à télécharger')),
       h('div', { class: 'stat' }, h('div', { class: 'n' }, String(files.downloaded)), h('div', { class: 'l' }, 'téléchargées')),
       h('div', { class: 'stat' }, h('div', { class: 'n' }, gb(files.bytes)), h('div', { class: 'l' }, 'espace utilisé')),
-      h('div', { class: 'stat' }, h('div', { class: 'n' }, files.free_mb == null ? '—' : gb(files.free_mb * 1048576)), h('div', { class: 'l' }, 'espace libre')),
+      h('div', { class: 'stat' }, h('div', { class: 'n' }, files.free_mb == null ? '—' : gb(files.free_mb * 1048576)), h('div', { class: 'l' }, files.bucket ? 'libres sur le volume' : 'espace libre')),
     ),
+    files.bucket ? h('p', { class: 'status fine' }, 'Les vidéos sont rangées dans le bucket Railway : le volume ne sert qu’au téléchargement en cours et aux fichiers de travail.') : null,
     files.cooldown_until ? h('p', { class: 'status err' }, `Téléchargements suspendus jusqu’à ${when(files.cooldown_until)} (YouTube bloque le serveur).`) : null,
     files.last_error ? h('p', { class: 'status err' }, `Dernière erreur : ${files.last_error.replace(/^\S+ — /, '')}`) : null,
     files.enabled

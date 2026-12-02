@@ -16,7 +16,8 @@ import {
   maxVideoBytes,
   removeVideoFiles,
   startUpload,
-  videoFilePath,
+  isRemote,
+  videoSource,
 } from '../media.js';
 import { LlmError, llmConfigured } from '../openrouter.js';
 import { autoAnalyze, facesStatus, removeFaces, startAnalysis, startIdentification } from '../studio/faces.js';
@@ -120,7 +121,10 @@ clipsAdminRouter.get(
   ah(async (req, res) => {
     const v = await loadVideo(req);
     if (!v.file_name) throw new HttpError(404, 'Aucun fichier vidéo.');
-    res.sendFile(videoFilePath(v.file_name), { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store' } }, (err) => {
+    const src = await videoSource(v.file_name, { expiresS: 3600 });
+    res.set('Cache-Control', 'private, no-store');
+    if (isRemote(src)) return res.redirect(302, src); // in the bucket: the browser reads it there (Range handled, no traffic through the server)
+    res.sendFile(src, { acceptRanges: true, headers: { 'Cache-Control': 'private, no-store' } }, (err) => {
       if (err && !res.headersSent) res.status(404).json({ error: 'Fichier introuvable sur le serveur.' });
     });
   }),

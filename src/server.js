@@ -19,6 +19,7 @@ import { startWallScheduler } from './wall/wall.js';
 import { startLibraryMaintenance } from './library/library.js';
 import { startVideoFetcher } from './video-fetch.js';
 import { startVideoFilesCheck } from './video-files-check.js';
+import { startBucketMove } from './storage/move.js';
 import { startPlayImport } from './play.js';
 import { startRetranscribeScheduler } from './retranscribe/retranscribe.js';
 import { startTrendingScheduler } from './studio/trending.js';
@@ -107,6 +108,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   startLibraryMaintenance();
   startVideoFetcher();
   startVideoFilesCheck();
+  startBucketMove();
   startPlayImport();
   startRetranscribeScheduler();
   startTrendingScheduler();

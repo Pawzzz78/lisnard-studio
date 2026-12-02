@@ -8,7 +8,7 @@
 import { generateClipSuggestions } from '../clip-suggestions.js';
 import { pool, replaceSegments, withTransaction } from '../db.js';
 import { fetchLocalized } from '../localize.js';
-import { stampOf, videoFilePath } from '../media.js';
+import { stampOf, videoSource } from '../media.js';
 import { llmConfigured } from '../openrouter.js';
 import { getSetting, setSetting } from '../settings.js';
 import { videoSilences } from '../studio/voice.js';
@@ -62,7 +62,7 @@ export async function buildTranscript(video, { transcribe = transcribeChunk, chu
   // Title and description name the show, the guests and the topics: Grok spells them right, Haiku may restore them
   const context = { title: video.title ?? '', description: await descriptionOf(video, describe) };
   const terms = contextTerms(context);
-  const file = videoFilePath(video.file_name);
+  const file = await videoSource(video.file_name);
   const silences = (await silencesOf({ id: video.id, stamp: stampOf(video), file, hasAudio: video.file_has_audio })) ?? [];
   const chunks = planChunks(video.file_duration_s, silences);
   if (!chunks.length) throw new Error('Durée de la vidéo inconnue.');

@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { pool } from '../db.js';
 import { HttpError } from '../http-error.js';
-import { stampOf, videoFilePath } from '../media.js';
+import { stampOf, videoSource } from '../media.js';
 import { FRAMING, framingForClip } from '../../public/js/framing.js';
 import { IDENT_ALGO } from './identity.js';
 import { referenceSet } from './references.js';
@@ -80,7 +80,7 @@ async function launch(job) {
   const worker = new Worker(new URL('./faces-worker.js', import.meta.url), {
     workerData: {
       mode: kind,
-      file: videoFilePath(video.file_name),
+      file: await videoSource(video.file_name),
       srcW: video.file_width ?? 1280,
       srcH: video.file_height ?? 720,
       aspect: job.content?.aspect ?? aspect,
