@@ -85,7 +85,7 @@ test('réglages : valeurs par défaut et poids du classement', () => {
     for (const k of ['WALL_HASHTAG', 'WALL_RESULTS', 'WALL_REFRESH_HOURS', 'WALL_WEIGHTS', 'APIFY_TIKTOK_ACTOR']) delete process.env[k];
     delete process.env.WALL_MAX;
     const d = wallConfig();
-    assert.deepEqual([d.hashtag, d.results, d.refreshHours, d.weights, d.actor, d.max], ['projetlisnard', 100, 24, [1, 10, 50], 'clockworks/tiktok-scraper', 13]);
+    assert.deepEqual([d.hashtag, d.results, d.refreshHours, d.weights, d.actor, d.max], ['projetlisnard', 100, 72, [1, 10, 50], 'clockworks/tiktok-scraper', 13]);
     Object.assign(process.env, { WALL_HASHTAG: '#Lisnard2028', WALL_RESULTS: '5000', WALL_REFRESH_HOURS: '0', WALL_WEIGHTS: '2, 20, 100', WALL_MAX: '500' });
     const c = wallConfig();
     assert.deepEqual([c.hashtag, c.results, c.refreshHours, c.weights, c.max], ['lisnard2028', 1000, 0, [2, 20, 100], 60]);
