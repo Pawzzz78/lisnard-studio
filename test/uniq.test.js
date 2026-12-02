@@ -17,6 +17,7 @@ const enabled = hasFfmpeg;
 let dir;
 let clip;
 let uniq;
+let store;
 const WHO_A = 'aaaaaaaaaaaaaaaa'.repeat(2); // 32 hex, comme une clé de propriétaire
 const WHO_B = 'bbbbbbbbbbbbbbbb'.repeat(2);
 
@@ -41,6 +42,7 @@ before(async () => {
   clip = path.join(dir, 'clip.mp4');
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=duration=2:size=720x1280:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ar', '48000', '-shortest', clip]);
   uniq = await import('../src/library/uniq.js');
+  store = await import('../src/library/store.js');
 });
 
 after(async () => {
@@ -65,8 +67,9 @@ test('deux personnes → deux variantes différentes ; même personne → fichie
   await ensure(WHO_B);
   await ready(ID, WHO_A);
   await ready(ID, WHO_B);
-  const fa = await uniq.variantFile(ID, WHO_A);
-  const fb = await uniq.variantFile(ID, WHO_B);
+  // variantFile gives the name in the library (volume here, no bucket): its file is store.localPath(name)
+  const fa = store.localPath(await uniq.variantFile(ID, WHO_A));
+  const fb = store.localPath(await uniq.variantFile(ID, WHO_B));
   assert.ok(fa && fb);
   const ba = await fs.readFile(fa);
   const bb = await fs.readFile(fb);

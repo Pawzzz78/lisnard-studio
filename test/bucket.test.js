@@ -4,11 +4,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { promises as fs } from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { bucketConfig, deleteObject, headObject, listObjects, objectUrl, presignGet, putFile, sign } from '../src/storage/bucket.js';
+import { startFakeS3 } from './helpers/fake-s3.js';
 
 const AWS = { bucket: 'examplebucket', endpoint: 'https://s3.amazonaws.com', region: 'us-east-1', accessKeyId: 'AKIAIOSFODNN7EXAMPLE', secretAccessKey: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', pathStyle: false };
 const DOC_DATE = new Date('2013-05-24T00:00:00Z');
@@ -33,80 +33,19 @@ test('configuration : variables S3_*, adresse virtual-hosted par défaut, path-s
   assert.equal(objectUrl(ps, 'videos/x.mp4').origin + objectUrl(ps, 'videos/x.mp4').path, 'https://t3.storageapi.dev/videos-x1/videos/x.mp4');
 });
 
-// --- faux S3 local ---------------------------------------------------------------------------------------------------------------
+// --- faux S3 local (test/helpers/fake-s3.js) ------------------------------------------------------------------------------------
 
-const KEYS = { S3_BUCKET: 'videos-test', S3_ACCESS_KEY_ID: 'AKTEST', S3_SECRET_ACCESS_KEY: 'secret/test+key', S3_REGION: 'auto', S3_PATH_STYLE: 'on' };
-const objects = new Map(); // key -> { body, modified }
-const log = [];
-
-/** Recomputes the signature of a received request with the same parameters: catches a header changed or dropped on the way. */
-function verify(req, cfg, url, payloadHash) {
-  const q = Object.fromEntries(url.searchParams);
-  if (q['X-Amz-Signature']) {
-    const { 'X-Amz-Signature': got, ...rest } = q;
-    const d = rest['X-Amz-Date'];
-    const date = new Date(`${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}T${d.slice(9, 11)}:${d.slice(11, 13)}:${d.slice(13, 15)}Z`);
-    if (Date.now() > date.getTime() + Number(rest['X-Amz-Expires']) * 1000) return false;
-    return sign(cfg, { method: 'GET', path: url.pathname, query: rest, headers: { host: req.headers.host }, payloadHash: 'UNSIGNED-PAYLOAD', date }).signature === got;
-  }
-  const auth = /Credential=[^/]+\/(\d{8})\/[^,]+, SignedHeaders=([^,]+), Signature=([0-9a-f]+)/.exec(req.headers.authorization ?? '');
-  if (!auth) return false;
-  const headers = Object.fromEntries(auth[2].split(';').map((h) => [h, req.headers[h]]));
-  if (Object.values(headers).some((v) => v == null)) return false;
-  const a = req.headers['x-amz-date'];
-  const date = new Date(`${a.slice(0, 4)}-${a.slice(4, 6)}-${a.slice(6, 8)}T${a.slice(9, 11)}:${a.slice(11, 13)}:${a.slice(13, 15)}Z`);
-  return sign(cfg, { method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), headers, payloadHash, date }).signature === auth[3];
-}
-
-function fakeS3() {
-  return http.createServer(async (req, res) => {
-    const chunks = [];
-    for await (const c of req) chunks.push(c);
-    const body = Buffer.concat(chunks);
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const cfg = bucketConfig({ ...KEYS, S3_ENDPOINT: `http://${req.headers.host}` });
-    const prefix = `/${KEYS.S3_BUCKET}`;
-    const key = decodeURIComponent(url.pathname.slice(prefix.length + 1));
-    log.push(`${req.method} ${key || '(liste)'}${req.headers.range ? ` ${req.headers.range}` : ''}`);
-    if (!url.pathname.startsWith(prefix) || !verify(req, cfg, url, req.headers['x-amz-content-sha256'])) {
-      res.writeHead(403, { 'Content-Type': 'application/xml' }).end('<Error><Code>SignatureDoesNotMatch</Code></Error>');
-      return;
-    }
-    if (req.method === 'PUT') {
-      if (Number(req.headers['content-length']) !== body.length) return res.writeHead(400).end();
-      objects.set(key, { body, modified: Date.now() });
-      return res.writeHead(200).end();
-    }
-    if (req.method === 'DELETE') {
-      objects.delete(key);
-      return res.writeHead(204).end();
-    }
-    if (req.method === 'GET' && !key) {
-      const items = [...objects].filter(([k]) => k.startsWith(url.searchParams.get('prefix') ?? ''));
-      const xml = items.map(([k, o]) => `<Contents><Key>${k}</Key><LastModified>${new Date(o.modified).toISOString()}</LastModified><Size>${o.body.length}</Size></Contents>`).join('');
-      return res.writeHead(200, { 'Content-Type': 'application/xml' }).end(`<ListBucketResult><IsTruncated>false</IsTruncated>${xml}</ListBucketResult>`);
-    }
-    const o = objects.get(key);
-    if (!o) return res.writeHead(404).end();
-    const total = o.body.length;
-    const r = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-    if (r) {
-      const start = r[1] === '' ? total - Number(r[2]) : Number(r[1]);
-      const end = r[1] !== '' && r[2] !== '' ? Math.min(Number(r[2]), total - 1) : total - 1;
-      res.writeHead(206, { 'Content-Length': end - start + 1, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4' });
-      return res.end(req.method === 'HEAD' ? undefined : o.body.subarray(start, end + 1));
-    }
-    res.writeHead(200, { 'Content-Length': total, 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4' });
-    res.end(req.method === 'HEAD' ? undefined : o.body);
-  });
-}
-
+let objects;
+let log;
+let KEYS;
 let s3;
 let s3cfg;
 before(async () => {
-  s3 = fakeS3().listen(0);
-  await new Promise((r) => s3.once('listening', r));
-  s3cfg = bucketConfig({ ...KEYS, S3_ENDPOINT: `http://127.0.0.1:${s3.address().port}` });
+  const fake = await startFakeS3();
+  ({ objects, log } = fake);
+  s3 = fake.server;
+  s3cfg = fake.cfg;
+  KEYS = fake.env;
 });
 after(() => s3?.close());
 
@@ -146,7 +85,7 @@ const YT = 'BKTtest_001';
 
 test('parcours complet : la vidéo part dans le bucket, le studio, la voix et l’admin la lisent là, puis elle est supprimée', { skip: !full, timeout: 180_000 }, async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'bucket-e2e-'));
-  Object.assign(process.env, KEYS, { S3_ENDPOINT: `http://127.0.0.1:${s3.address().port}`, STORAGE_DIR: path.join(dir, 'storage'), STUDIO_RENDERS_PER_HOUR: '100', ADMIN_PASSWORD: 'pw-test', SESSION_SECRET: 'x'.repeat(32), STUDIO_UNIQ: 'off' });
+  Object.assign(process.env, KEYS, { STORAGE_DIR: path.join(dir, 'storage'), STUDIO_RENDERS_PER_HOUR: '100', ADMIN_PASSWORD: 'pw-test', SESSION_SECRET: 'x'.repeat(32), STUDIO_UNIQ: 'off' });
   const media = await import('../src/media.js');
   const db = await import('../src/db.js');
   const { checkVideoFiles } = await import('../src/video-files-check.js');
@@ -237,7 +176,7 @@ test('parcours complet : la vidéo part dans le bucket, le studio, la voix et l�
     server.close();
     await pool.query("DELETE FROM videos WHERE youtube_id LIKE 'BKTtest%'");
     await pool.end();
-    for (const k of [...Object.keys(KEYS), 'S3_ENDPOINT']) delete process.env[k];
+    for (const k of Object.keys(KEYS)) delete process.env[k];
     await fs.rm(dir, { recursive: true, force: true });
   }
 });

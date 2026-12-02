@@ -14,6 +14,7 @@
  * Module pur : aucune dépendance au reste de l'application, testable sans ffmpeg.
  */
 import crypto from 'node:crypto';
+import { inputOpts } from '../media.js';
 
 /** Définitions de sortie du studio (voir render.js) : la deuxième passe garde exactement la même taille. */
 export const SIZES = { hd: { w: 1080, h: 1920 }, fast: { w: 720, h: 1280 } };
@@ -122,7 +123,7 @@ export function buildUniqArgs({ file, out, quality = 'hd', seed, level = 'gentle
   const params = uniqParams(seed, level);
   const args = [
     '-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y',
-    '-i', file,
+    ...inputOpts(file), '-i', file,
     // option de sortie (après -i) : élimine les N premières frames, image et audio ensemble — synchro préservée
     '-ss', String(params.trimStart),
     '-vf', videoFilters(params, size),

@@ -125,12 +125,18 @@ export async function putFile(cfg, key, file, { contentType = 'application/octet
   return size;
 }
 
-/** Taille d'un objet, ou null s'il n'existe pas. */
-export async function headObject(cfg, key, { fetchImpl } = {}) {
+/** Taille et date d'un objet { size, modified (ms) }, ou null s'il n'existe pas. */
+export async function statObject(cfg, key, { fetchImpl } = {}) {
   const res = await request(cfg, 'HEAD', key, { fetchImpl });
   if (res.status === 404) return null;
   await check(res, `lecture de ${key}`);
-  return Number(res.headers.get('content-length'));
+  const modified = Date.parse(res.headers.get('last-modified') ?? '');
+  return { size: Number(res.headers.get('content-length')), modified: Number.isFinite(modified) ? modified : null };
+}
+
+/** Taille d'un objet, ou null s'il n'existe pas. */
+export async function headObject(cfg, key, opts) {
+  return (await statObject(cfg, key, opts))?.size ?? null;
 }
 
 /** Supprime un objet (sans erreur s'il n'existe pas). */

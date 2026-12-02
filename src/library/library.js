@@ -1,4 +1,5 @@
-// Clip library: <STORAGE_DIR>/library/<id>.mp4 kept LIBRARY_RETENTION_DAYS days then archived (settings and poster kept)
+// Clip library: <id>.mp4 kept LIBRARY_RETENTION_DAYS days then archived (settings and poster kept); the videos live on the volume or in the
+// S3 bucket (see store.js), posters and end-card visuals on the volume
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -7,12 +8,13 @@ import { promisify } from 'node:util';
 import { pool } from '../db.js';
 import { HttpError } from '../http-error.js';
 import { createLimiter, ipKey } from '../ip.js';
-import { stampOf, storageDir } from '../media.js';
+import { inputOpts, stampOf, storageDir } from '../media.js';
 import { CLIPPABLE, COLS, linesOf } from '../routes/studio.js';
 import { framingForRequest } from '../studio/faces.js';
 import { ensureMusic } from '../studio/music.js';
 import { cardFile, enqueueRender, normalizeRequest } from '../studio/render.js';
 import { visitorHash } from '../studio/stats.js';
+import { inputOf, listFiles, migrateToBucket, onBucket, putFrom, removeFile, statFile } from './store.js';
 import { removeVariants, sweepVariants, variantsBytes } from './uniq.js';
 
 const run = promisify(execFile);
@@ -20,7 +22,7 @@ const num = (v, d) => (Number.isFinite(Number(v)) && v !== '' && v != null ? Num
 
 export const libraryConfig = () => ({
   retentionDays: Math.max(1, num(process.env.LIBRARY_RETENTION_DAYS, 30)),
-  maxMb: num(process.env.LIBRARY_MAX_MB, 1500),
+  maxMb: num(process.env.LIBRARY_MAX_MB, onBucket() ? 20_000 : 1500), // the bucket costs ~0.30 $ a month for 20 GB
   minFreeMb: num(process.env.LIBRARY_MIN_FREE_MB, 500),
   maxPerOwner: num(process.env.LIBRARY_MAX_PER_OWNER, 30),
   publishPerHour: num(process.env.LIBRARY_PUBLISH_PER_HOUR, 20),
@@ -30,9 +32,10 @@ export const libraryConfig = () => ({
 
 export const libraryDir = () => path.join(storageDir(), 'library');
 const ID = /^[0-9a-f]{24}$/;
-const fileOf = (id) => path.join(libraryDir(), `${id}.mp4`);
+// video names in the store (volume or bucket); posters and end-card visuals are files on the volume
+const clipName = (id) => `${id}.mp4`;
+const noEndName = (id) => `${id}.noend.mp4`;
 const posterOf = (id) => path.join(libraryDir(), `${id}.jpg`);
-const noEndOf = (id) => path.join(libraryDir(), `${id}.noend.mp4`);
 export const cardOf = (id) => path.join(libraryDir(), `${id}.card.jpg`);
 const validId = (id) => {
   if (!ID.test(String(id))) throw new HttpError(404, 'Clip introuvable.');
@@ -86,21 +89,23 @@ async function freeBytes() {
 
 export async function usedBytes() {
   const { rows } = await pool.query("SELECT COALESCE(sum(size_bytes), 0)::bigint AS n FROM library_clips WHERE file_state = 'active'");
-  let cuts = 0;
-  for (const name of await fs.readdir(libraryDir()).catch(() => [])) if (name.endsWith('.noend.mp4')) cuts += (await fs.stat(path.join(libraryDir(), name)).catch(() => null))?.size ?? 0;
+  const cuts = (await listFiles('')).filter((f) => f.name.endsWith('.noend.mp4')).reduce((n, f) => n + f.size, 0);
   return Number(rows[0].n) + cuts;
 }
 
 async function checkDisk(size) {
   const cfg = libraryConfig();
   if ((await usedBytes()) + (await variantsBytes()) + size > cfg.maxMb * 1024 * 1024) throw new HttpError(507, 'La bibliothèque est pleine pour le moment : réessaie dans quelques jours.');
-  if ((await freeBytes()) - size < cfg.minFreeMb * 1024 * 1024) throw new HttpError(507, "Pas assez d'espace libre sur le serveur pour publier ce clip.");
+  // with the bucket the volume only holds the clip a moment, on its way to the bucket
+  if (!onBucket() && (await freeBytes()) - size < cfg.minFreeMb * 1024 * 1024) throw new HttpError(507, "Pas assez d'espace libre sur le serveur pour publier ce clip.");
 }
 
-async function makePoster(id, duration) {
+/** Affiche JPEG du clip, tirée de `input` (le rendu local, ou le fichier du clip). */
+async function makePoster(id, duration, input) {
   const at = Math.min(1, Math.max(0, duration / 3));
   try {
-    await run('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), '-i', fileOf(id), '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '5', posterOf(id)], { timeout: 30_000 });
+    await fs.mkdir(libraryDir(), { recursive: true });
+    await run('ffmpeg', ['-v', 'error', '-y', '-ss', String(at), ...inputOpts(input), '-i', input, '-frames:v', '1', '-vf', 'scale=360:-2', '-q:v', '5', posterOf(id)], { timeout: 30_000 });
     return true;
   } catch (e) {
     console.error(`Bibliothèque ${id} : affiche impossible (${e.message})`);
@@ -138,12 +143,12 @@ export async function publishFromJob({ job, owner, ip, visibility = 'public', re
   }
   const id = crypto.randomBytes(12).toString('hex');
   await fs.mkdir(libraryDir(), { recursive: true });
-  // A hard link keeps the file when the hourly studio cleanup removes the render
-  await fs.link(job.out, fileOf(id)).catch(() => fs.copyFile(job.out, fileOf(id)));
-  // le lien garde la date du rendu (jusqu'à 1 h) : sans ça l'épuration des orphelins peut le prendre avant l'INSERT
-  const now = new Date();
-  await fs.utimes(fileOf(id), now, now);
-  const hasPoster = await makePoster(id, job.total);
+  // the render stays where it is: the studio still serves it for an hour (hard link on the volume, copy sent to the bucket)
+  await putFrom(clipName(id), job.out, { move: false }).catch((e) => {
+    console.error(`Bibliothèque ${id} : rangement impossible (${e.message})`);
+    throw new HttpError(503, 'Publication impossible pour le moment : réessaie dans quelques minutes.');
+  });
+  const hasPoster = await makePoster(id, job.total, job.out);
   // The end card visual stays with the clip so « Recréer » and « Modifier » can reuse it
   if (job.req.end_card?.image) {
     await fs.copyFile(job.card ?? cardFile(job.req.end_card.image), cardOf(id)).catch(async (e) => {
@@ -173,8 +178,8 @@ export async function publishFromJob({ job, owner, ip, visibility = 'public', re
 }
 
 async function removeFiles(id, { poster = true } = {}) {
-  await fs.rm(fileOf(id), { force: true });
-  await fs.rm(noEndOf(id), { force: true });
+  await removeFile(clipName(id));
+  await removeFile(noEndName(id));
   if (poster) await fs.rm(cardOf(id), { force: true });
   if (poster) await fs.rm(posterOf(id), { force: true });
   await removeVariants(id);
@@ -236,7 +241,8 @@ async function originalOf(r, owner) {
   if (!o) throw new HttpError(404, "L'original de ce clip a été retiré.");
   return o;
 }
-export const clipFile = (row) => (row.file_state === 'active' ? fileOf(row.id) : null);
+/** Nom de la vidéo du clip dans la bibliothèque (volume ou bucket), ou null s'il est archivé. */
+export const clipFile = (row) => (row.file_state === 'active' ? clipName(row.id) : null);
 const endCardSeconds = (r) => Number(r.req?.end_card?.dur) || 0;
 
 const cutting = new Map();
@@ -245,15 +251,17 @@ export async function withoutEndCard(row, ip = '') {
   const file = clipFile(row);
   const keep = Number(row.duration_s) - endCardSeconds(row);
   if (!file || !endCardSeconds(row) || !(keep > 0)) return null;
-  const out = noEndOf(row.id);
-  const [src, done] = await Promise.all([fs.stat(file).catch(() => null), fs.stat(out).catch(() => null)]);
-  if (src && done && done.mtimeMs >= src.mtimeMs) return out;
+  const out = noEndName(row.id);
+  const [src, done] = await Promise.all([statFile(file), statFile(out)]);
+  if (src && done && done.modified >= src.modified) return out;
   if (!cutting.has(row.id)) {
     if (!limiter.take(`cut:${ipKey(ip)}`, 30)) throw new HttpError(429, 'Trop de demandes pour le moment : réessaie dans une heure.');
     await checkDisk(Number(row.size_bytes) || 0);
-    const tmp = `${out}.tmp.mp4`;
-    cutting.set(row.id, run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-t', String(keep), '-map', '0', '-c', 'copy', '-movflags', '+faststart', tmp], { timeout: 60_000 })
-      .then(() => fs.rename(tmp, out))
+    await fs.mkdir(libraryDir(), { recursive: true });
+    const tmp = path.join(libraryDir(), `${out}.tmp.mp4`);
+    const input = await inputOf(file);
+    cutting.set(row.id, run('ffmpeg', ['-v', 'error', '-y', ...inputOpts(input), '-i', input, '-t', String(keep), '-map', '0', '-c', 'copy', '-movflags', '+faststart', tmp], { timeout: 60_000 })
+      .then(() => putFrom(out, tmp))
       .catch(async (e) => {
         console.error(`Bibliothèque ${row.id} : coupe de l'écran de fin impossible (${e.message})`);
         await fs.rm(tmp, { force: true });
@@ -420,9 +428,15 @@ async function adoptRender(id, job) {
     return;
   }
   await fs.mkdir(libraryDir(), { recursive: true });
-  await fs.rename(job.out, fileOf(id)).catch(() => fs.copyFile(job.out, fileOf(id)));
+  const hasPoster = (await fs.stat(posterOf(id)).then(() => true, () => false)) || (await makePoster(id, job.total, job.out));
+  try {
+    await putFrom(clipName(id), job.out);
+  } catch (e) {
+    console.error(`Bibliothèque ${id} : rangement du clip recréé impossible (${e.message})`);
+    await pool.query("UPDATE library_clips SET file_state = 'archived' WHERE id = $1 AND file_state = 'pending'", [id]);
+    return;
+  }
   await removeVariants(id); // nouveau fichier canonique : les variantes, dérivées de l'ancien, sont invalidées
-  const hasPoster = (await fs.stat(posterOf(id)).then(() => true, () => false)) || (await makePoster(id, job.total));
   const { rowCount } = await pool.query(
     `UPDATE library_clips SET file_state = 'active', file_version = file_version + 1, size_bytes = $2, has_poster = $3,
        file_expires_at = now() + make_interval(days => $4::int), updated_at = now() WHERE id = $1 AND file_state = 'pending'`,
@@ -437,23 +451,28 @@ export async function libraryMaintenance(now = Date.now()) {
     [now],
   );
   for (const r of expired) {
-    await fs.rm(fileOf(r.id), { force: true });
-    await fs.rm(noEndOf(r.id), { force: true });
+    await removeFile(clipName(r.id));
+    await removeFile(noEndName(r.id));
     await removeVariants(r.id);
   }
   await pool.query("UPDATE library_clips SET file_state = 'archived' WHERE file_state = 'pending' AND updated_at < to_timestamp($1 / 1000.0) - interval '30 minutes'", [now]);
+  await migrateToBucket(now);
   const names = await fs.readdir(libraryDir()).catch(() => []);
-  if (names.length) {
-    const { rows } = await pool.query('SELECT id, file_state FROM library_clips WHERE id = ANY($1)', [[...new Set(names.map((n) => n.split('.')[0]).filter((id) => /^[0-9a-f]{24}$/.test(id)))]]);
+  const stored = (await listFiles('')).filter((f) => !f.local); // videos in the bucket (local ones are in `names`)
+  if (names.length || stored.length) {
+    const ids = [...new Set([...names, ...stored.map((f) => f.name)].map((n) => n.split('.')[0]).filter((id) => /^[0-9a-f]{24}$/.test(id)))];
+    const { rows } = await pool.query('SELECT id, file_state FROM library_clips WHERE id = ANY($1)', [ids]);
     const state = new Map(rows.map((r) => [r.id, r.file_state]));
+    const keep = (name) => {
+      const [id, ext] = name.split('.');
+      return ext === 'jpg' || ext === 'card' ? state.has(id) : name.endsWith('.tmp.mp4') ? false : state.get(id) === 'active' || state.get(id) === 'pending';
+    };
     for (const name of names) {
       const st = await fs.stat(path.join(libraryDir(), name)).catch(() => null);
       if (!st?.isFile()) continue; // « variants » est un sous-dossier : son propre entretien (sweepVariants)
-      const [id, ext] = name.split('.');
-      const keep = ext === 'jpg' || ext === 'card' ? state.has(id) : name.endsWith('.tmp.mp4') ? false : state.get(id) === 'active' || state.get(id) === 'pending';
-      if (keep) continue;
-      if (now - st.mtimeMs > 3600_000) await fs.rm(path.join(libraryDir(), name), { force: true });
+      if (!keep(name) && now - st.mtimeMs > 3600_000) await fs.rm(path.join(libraryDir(), name), { force: true });
     }
+    for (const f of stored) if (!keep(f.name) && now - f.modified > 3600_000) await removeFile(f.name);
   }
   // variantes gardées seulement pour les clips dont le fichier existe : un clip archivé ne garde pas d'empreintes
   const { rows: active } = await pool.query("SELECT id FROM library_clips WHERE file_state = 'active'");
@@ -518,7 +537,8 @@ export async function adminSetOwnerHidden(owner, hidden) {
 export async function adminArchive(id) {
   const { rows } = await pool.query("UPDATE library_clips SET file_state = 'archived', updated_at = now() WHERE id = $1 AND kind = 'clip' RETURNING id", [validId(id)]);
   if (!rows[0]) throw new HttpError(404, 'Clip introuvable.');
-  await fs.rm(fileOf(rows[0].id), { force: true });
+  await removeFile(clipName(rows[0].id));
+  await removeFile(noEndName(rows[0].id));
   await removeVariants(rows[0].id);
 }
 
