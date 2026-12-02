@@ -20,7 +20,7 @@ import { purgeVisitors } from './stats.js';
 import { videoSilences } from './voice.js';
 import { HttpError } from '../http-error.js';
 import { createLimiter, ipKey } from '../ip.js';
-import { stampOf, storageDir, videoFilePath } from '../media.js';
+import { inputOpts, stampOf, storageDir, videoSource } from '../media.js';
 
 const read = (name) => JSON.parse(readFileSync(new URL(`./${name}`, import.meta.url), 'utf8'));
 export const FONTS = read('fonts.json');
@@ -221,7 +221,7 @@ function layoutChain(i, { w, h }, layout, kind, seg = null) {
 export function buildFfmpegArgs({ file, req, hasAudio, assPath, out, kind = 'final', images = {}, outLogo = null }) {
   const size = kind === 'preview' ? SIZES.preview : SIZES[req.layout.quality];
   const args = ['-hide_banner', '-loglevel', 'error', '-nostats', '-progress', 'pipe:1', '-y'];
-  req.extracts.forEach((e) => args.push('-ss', String(e.start_ms / 1000), '-t', String((e.end_ms - e.start_ms) / 1000), '-i', file));
+  req.extracts.forEach((e) => args.push('-ss', String(e.start_ms / 1000), '-t', String((e.end_ms - e.start_ms) / 1000), ...inputOpts(file), '-i', file));
   const music = kind === 'final' && req.music ? findTrack(req.music.id) : null;
   const musicIdx = req.extracts.length;
   const outTotal = kind === 'final' ? req.outTotal ?? req.total : req.total;
@@ -514,7 +514,7 @@ export async function createPreview({ video, req, ip = 'local' }) {
     await acquirePreview();
     try {
       const tmp = `${out}.tmp.${ext}`;
-      const args = buildFfmpegArgs({ file: videoFilePath(video.file_name), req, hasAudio: video.file_has_audio, out: tmp, kind: 'preview' });
+      const args = buildFfmpegArgs({ file: await videoSource(video.file_name), req, hasAudio: video.file_has_audio, out: tmp, kind: 'preview' });
       await runFfmpeg(args, req.total, { timeoutMs: 120_000 }).promise.catch((e) => {
         console.error(`Aperçu ${key} : ${e.message}`);
         throw new HttpError(500, 'Aperçu impossible pour le moment : réessaie.');
@@ -605,7 +605,7 @@ export async function enqueueRender({ video, req, lines, ip: rawIp = 'local', ow
     outLogo: logo ? path.join(dirs().renders, `${id}.withlogo.mp4`) : null,
     logo,
     assPath: path.join(dirs().renders, `${id}.ass`),
-    file: videoFilePath(video.file_name),
+    fileName: video.file_name, // read from the volume or the bucket when the render starts (see runJob)
     hasAudio: video.file_has_audio,
     card,
     req,
@@ -632,6 +632,7 @@ function pump() {
 async function runJob(job) {
   job.status = 'running';
   try {
+    job.file = await videoSource(job.fileName);
     // A long first detection must not hold the render: past 90 s the plain spread is used and detection goes on
     const silences = await Promise.race([videoSilences({ id: job.video.id, stamp: job.video.stamp, file: job.file, hasAudio: job.hasAudio }).catch(() => null), new Promise((r) => setTimeout(() => r(null), 90_000).unref())]);
     await fs.writeFile(job.assPath, await assForRequest({ req: job.req, lines: job.lines, video: job.video, silences })); // (mesure du fond arrondi comprise : dans la file, pas avant)

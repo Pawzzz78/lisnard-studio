@@ -20,6 +20,7 @@ import { promisify } from 'node:util';
 import { generateClipSuggestions, getClipSuggestions } from './clip-suggestions.js';
 import { pool } from './db.js';
 import { DURATION_TOLERANCE_S, finishUpload, maxVideoBytes, partPath, removeVideoFiles, storageDir } from './media.js';
+import { bucketEnabled } from './storage/bucket.js';
 import { llmConfigured } from './openrouter.js';
 import { getSetting, setSetting } from './settings.js';
 import { autoAnalyze, removeFaces } from './studio/faces.js';
@@ -386,6 +387,7 @@ export async function filesOverview() {
     last_error: lastError,
     ytdlp_version: version,
     free_mb: Number.isFinite(free) ? free : null,
+    bucket: bucketEnabled(), // interview files kept in the S3 bucket; the volume only holds them while they are being downloaded
   };
 }
 

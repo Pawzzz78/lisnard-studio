@@ -1,5 +1,6 @@
 // Audio d'une interview pour la retranscription : découpé en morceaux de quelques minutes, coupés dans des silences.
 import { spawn } from 'node:child_process';
+import { inputOpts } from '../media.js';
 
 export const AUDIO = {
   maxChunkS: 8 * 60, // ~2 MB of 32 kb/s mp3: well under the 25 MB request cap, and quick enough for the provider timeout
@@ -41,7 +42,7 @@ const round = (s) => Math.round(s * 1000) / 1000;
 /** Morceau [start_s, end_s] du fichier en mp3 mono 16 kHz 32 kb/s, en mémoire. */
 export function audioChunk(file, startS, endS, { spawnImpl = spawn, timeoutMs = AUDIO.timeoutMs } = {}) {
   return new Promise((resolve, reject) => {
-    const args = ['-hide_banner', '-nostats', '-loglevel', 'error', '-ss', String(startS), '-t', String(Math.max(0.1, endS - startS)), '-i', file,
+    const args = ['-hide_banner', '-nostats', '-loglevel', 'error', '-ss', String(startS), '-t', String(Math.max(0.1, endS - startS)), ...inputOpts(file), '-i', file,
       '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'libmp3lame', '-b:a', '32k', '-f', 'mp3', 'pipe:1'];
     const p = spawnImpl('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] });
     const out = [];

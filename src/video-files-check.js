@@ -1,5 +1,5 @@
 /**
- * Vérifie que les fichiers vidéo annoncés par la base sont bien sur le disque : une interview dont le fichier a disparu (supprimé à la main,
+ * Vérifie que les fichiers vidéo annoncés par la base sont bien sur le disque ou dans le bucket : une interview dont le fichier a disparu (supprimé à la main,
  * volume vidé ou remplacé) ne doit plus apparaître dans le studio, sinon on pourrait l'ouvrir et le clip échouerait.
  *
  * Prudence : un fichier n'est déclaré perdu que s'il manque encore 30 secondes après le premier constat ; rien n'est touché si le dossier des vidéos n'existe pas
@@ -10,7 +10,8 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { pool } from './db.js';
-import { storageDir, videoFilePath } from './media.js';
+import { bucketKey, storageDir, videoFilePath } from './media.js';
+import { bucketConfig, headObject } from './storage/bucket.js';
 import { removeFaces } from './studio/faces.js';
 
 const GRACE_MS = 10 * 60 * 1000;
@@ -19,17 +20,21 @@ const RECHECK_MS = 30_000;
 const present = async (name) => {
   try {
     const st = await fs.stat(videoFilePath(name));
-    return st.isFile() && st.size > 0;
+    if (st.isFile() && st.size > 0) return true;
   } catch {
-    return false;
+    // pas sur le volume : peut-être dans le bucket
   }
+  const cfg = bucketConfig();
+  if (!cfg) return false;
+  // the bucket out of reach is not a lost file: only a clear « absent » answer counts
+  return headObject(cfg, bucketKey(name)).then((size) => size === null ? false : size > 0, () => true);
 };
 
 /** Un passage. Renvoie { checked, missing, reset, skipped }. `now` : pour les tests. */
 export async function checkVideoFiles({ now = Date.now(), recheckMs = RECHECK_MS } = {}) {
   const { rows } = await pool.query('SELECT id, youtube_id, title, file_name, file_uploaded_at FROM videos WHERE file_name IS NOT NULL ORDER BY id');
   const out = { checked: 0, missing: 0, reset: 0, skipped: null };
-  if (!(await fs.stat(path.join(storageDir(), 'videos')).then((s) => s.isDirectory(), () => false))) {
+  if (!bucketConfig() && !(await fs.stat(path.join(storageDir(), 'videos')).then((s) => s.isDirectory(), () => false))) {
     out.skipped = 'dossier des vidéos absent (volume pas monté ?)';
     return out;
   }

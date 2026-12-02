@@ -6,6 +6,7 @@
 // Le thread garde le serveur libre pendant ces calculs longs.
 import { spawn } from 'node:child_process';
 import { parentPort, workerData } from 'node:worker_threads';
+import { inputOpts } from '../media.js';
 import { RESCUE, planRescue, runs } from './faces-rescue.js';
 import { IdentityError, identifyVideo, referenceFromImage } from './identity.js';
 import { loadSface } from './sface.js';
@@ -42,7 +43,7 @@ async function detectVideo() {
   const ff = spawn(
     'ffmpeg',
     [
-      '-hide_banner', '-loglevel', 'info', '-nostats', '-i', file, '-an', '-sn',
+      '-hide_banner', '-loglevel', 'info', '-nostats', ...inputOpts(file), '-i', file, '-an', '-sn',
       '-filter_complex',
       `[0:v]split=2[a][b];[a]fps=${fps},scale=${w}:${h}:flags=area,setsar=1,pad=${pw}:${ph}:0:0:black[o];[b]scale=160:-2:flags=fast_bilinear,select='gt(scene,0.3)',showinfo[n]`,
       '-map', '[o]', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
@@ -110,7 +111,7 @@ async function detectIndices(indices, onRun = () => {}, deadline = Infinity) {
     if (Date.now() > deadline) break; // deuxième passe trop longue : on garde ce qui a été trouvé
     const ff = spawn(
       'ffmpeg',
-      ['-hide_banner', '-loglevel', 'error', '-nostdin', '-ss', String(i0 / fps), '-i', file, '-an', '-sn', '-vf', `fps=${fps},scale=${w}:${h}:flags=area,setsar=1,pad=${pw}:${ph}:0:0:black`, '-frames:v', String(n), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
+      ['-hide_banner', '-loglevel', 'error', '-nostdin', '-ss', String(i0 / fps), ...inputOpts(file), '-i', file, '-an', '-sn', '-vf', `fps=${fps},scale=${w}:${h}:flags=area,setsar=1,pad=${pw}:${ph}:0:0:black`, '-frames:v', String(n), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'],
       { stdio: ['ignore', 'pipe', 'ignore'] },
     );
     const timer = setTimeout(() => ff.kill('SIGKILL'), 120_000);
