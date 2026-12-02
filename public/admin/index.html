@@ -2,25 +2,42 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f3f4f8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1033" media="(prefers-color-scheme: dark)">
   <title>Admin – Studio Lisnard</title>
   <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">
   <link rel="preload" href="/fonts/montserrat-variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/fraunces-normal-latin.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="/fonts/fraunces-italic-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/css/theme.css">
   <link rel="stylesheet" href="/css/app.css">
   <link rel="stylesheet" href="/css/admin.css">
 </head>
 <body class="admin">
-  <header class="site-header">
-    <div class="wrap wide">
-      <a class="brand" href="/admin/" aria-label="Studio Lisnard, administration"><img class="brand-logo" src="/brand/projet-lisnard.png" alt="" width="60" height="50"><span class="wordmark" aria-hidden="true"><span class="wm-a">Studio</span><span class="wm-b">Lisnard</span></span><span class="brand-admin">Admin</span></a>
-      <nav id="nav" aria-label="Administration"></nav>
-    </div>
-  </header>
-  <main class="wrap wide" id="app"></main>
+  <a class="skip-link" href="#app">Aller au contenu</a>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Administration">
+      <a class="side-brand" href="#/" aria-label="Studio Lisnard, administration">
+        <img class="side-logo" src="/brand/projet-lisnard-clair.png" alt="" width="44" height="37">
+        <span class="wordmark" aria-hidden="true"><span class="wm-a">Studio</span><span class="wm-b">Lisnard</span></span>
+      </a>
+      <nav id="nav" class="side-nav" aria-label="Sections de l’administration"></nav>
+    </aside>
+    <header class="topbar">
+      <a class="top-brand" href="#/" aria-label="Studio Lisnard, administration"><picture><source srcset="/brand/projet-lisnard-clair.png" media="(prefers-color-scheme: dark)"><img src="/brand/projet-lisnard.png" alt="" width="40" height="33"></picture></a>
+      <p class="top-title" id="top-title" aria-live="polite"></p>
+      <button class="menu-btn" id="menu-btn" type="button" aria-haspopup="dialog" aria-controls="nav-sheet" aria-expanded="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+        <span>Menu</span>
+      </button>
+    </header>
+    <main id="app" class="main" tabindex="-1"></main>
+  </div>
+  <dialog id="nav-sheet" class="sheet" aria-label="Menu de l’administration">
+    <div class="sheet-grab" aria-hidden="true"><span></span></div>
+    <nav id="sheet-nav" class="sheet-nav" aria-label="Sections de l’administration"></nav>
+  </dialog>
   <script src="/admin/admin.js" type="module"></script>
 </body>
 </html>

@@ -2,11 +2,78 @@
 
 const $app = document.getElementById('app');
 const $nav = document.getElementById('nav');
+const $sheetNav = document.getElementById('sheet-nav');
+const $topTitle = document.getElementById('top-title');
 
 // ---------------------------------------------------------------- utilitaires
 
 /** replaceChildren that skips null / false / nested arrays, like h(): a bare null would print "null". */
 const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+
+// 24px stroke icons; 'play' is the only filled one
+const ICONS = {
+  videos: ['M4 7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3Z', 'M10 9.2v5.6l4.6-2.8Z'],
+  sync: ['M19.5 10A7.5 7.5 0 0 0 6.2 7.3L4.5 9', 'M4.5 4.5V9H9', 'M4.5 14a7.5 7.5 0 0 0 13.3 2.7l1.7-1.7', 'M19.5 19.5V15H15'],
+  stats: ['M4 20h16', 'M7 16v-5', 'M12 16V6', 'M17 16V9'],
+  music: ['M9 17.5V6l10-2v11.5', 'M9 17.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z', 'M19 15.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z'],
+  faces: ['M4 8.5V6.5A2.5 2.5 0 0 1 6.5 4h2', 'M15.5 4h2A2.5 2.5 0 0 1 20 6.5v2', 'M20 15.5v2a2.5 2.5 0 0 1-2.5 2.5h-2', 'M8.5 20h-2A2.5 2.5 0 0 1 4 17.5v-2', 'M9 9.5v1', 'M15 9.5v1', 'M9 15c.8.6 1.8 1 3 1s2.2-.4 3-1'],
+  wall: ['M4 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z', 'M14 5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1Z', 'M14 13a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1Z', 'M4 18a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z'],
+  library: ['M7.5 4h9', 'M5.5 7.5h13', 'M4 12.5A1.5 1.5 0 0 1 5.5 11h13a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5Z', 'M10.5 13.6v3.8l3.2-1.9Z'],
+  agents: ['M11 4l1.6 4.4L17 10l-4.4 1.6L11 16l-1.6-4.4L5 10l4.4-1.6Z', 'M18 14.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7Z'],
+  costs: ['M6 3.5h12v17l-3-2-3 2-3-2-3 2Z', 'M9 8.5h6', 'M9 12h6', 'M9 15.5h3'],
+  external: ['M14 4h6v6', 'M20 4l-8.5 8.5', 'M18 14v3.5a2.5 2.5 0 0 1-2.5 2.5h-9A2.5 2.5 0 0 1 4 17.5v-9A2.5 2.5 0 0 1 6.5 6H10'],
+  logout: ['M9.5 20h-3A2.5 2.5 0 0 1 4 17.5v-11A2.5 2.5 0 0 1 6.5 4h3', 'M15.5 16.5 20 12l-4.5-4.5', 'M20 12H9'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  search: ['M10.5 17.5a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z', 'M20 20l-4.5-4.5'],
+  back: ['M14.5 6l-6 6 6 6'],
+  play: ['M8 5.8v12.4a.8.8 0 0 0 1.2.7l10-6.2a.8.8 0 0 0 0-1.4l-10-6.2a.8.8 0 0 0-1.2.7Z'],
+  cut: ['M6.5 9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z', 'M6.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z', 'M8.6 7.9 19 16.5', 'M8.6 16.1 19 7.5'],
+  merge: ['M6.5 4v3.5a5.5 5.5 0 0 0 5.5 5.5 5.5 5.5 0 0 0 5.5-5.5V4', 'M12 13v7'],
+  insert: ['M4 6h16', 'M4 11h9', 'M17.5 14v6', 'M14.5 17h6'],
+  trash: ['M4.5 7h15', 'M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7', 'M6.5 7l.9 11.6A1.5 1.5 0 0 0 8.9 20h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7'],
+  check: ['M5 12.5l4.5 4.5L19 7.5'],
+  cross: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'],
+  cloud: ['M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z'],
+  laptop: ['M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'],
+};
+function svgIcon(name) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  const filled = name === 'play';
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', class: `ic ic-${name}`, fill: filled ? 'currentColor' : 'none', stroke: filled ? 'none' : 'currentColor', 'stroke-width': '1.75', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', focusable: 'false' })) svg.setAttribute(k, v);
+  for (const d of ICONS[name] ?? []) {
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
+/** Page title block: the h1 the router focuses, a one-line description, and the page's main actions. */
+const pageHead = (title, desc, ...actions) =>
+  h('header', { class: 'page-head' },
+    h('div', { class: 'page-titles' }, h('h1', {}, title), desc ? h('p', { class: 'page-desc' }, desc) : null),
+    actions.flat().filter(Boolean).length ? h('div', { class: 'page-actions' }, actions) : null);
+
+/** Labels every cell from its column header so the CSS can turn rows into cards on a phone. */
+function rtable(table) {
+  const heads = [...(table.tHead?.rows[0]?.cells ?? [])].map((th) => th.textContent.trim());
+  table.classList.add('rtable');
+  // display:grid on rows can strip table semantics in some engines: state them explicitly
+  table.setAttribute('role', 'table');
+  for (const row of table.querySelectorAll('tr')) row.setAttribute('role', 'row');
+  for (const th of table.querySelectorAll('thead th')) th.setAttribute('role', 'columnheader');
+  for (const tb of table.tBodies) {
+    for (const tr of tb.rows) {
+      [...tr.cells].forEach((td, i) => {
+        td.setAttribute('role', 'cell');
+        if (heads[i] && td.dataset.label == null) td.dataset.label = heads[i];
+      });
+    }
+  }
+  for (const td of table.querySelectorAll('tfoot td')) td.setAttribute('role', 'cell');
+  return table;
+}
 
 function h(tag, props = {}, ...children) {
   const el = document.createElement(tag);
@@ -106,12 +173,14 @@ async function busy(btn, fn) {
   const isInput = btn.tagName === 'INPUT';
   const label = btn.textContent;
   btn.disabled = true;
-  if (!isInput) btn.textContent = '… en cours';
+  btn.setAttribute('aria-busy', 'true');
+  if (!isInput) btn.textContent = 'En cours…';
   try {
     return await fn();
   } finally {
     if (btn.isConnected) {
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
       if (!isInput) btn.textContent = label;
     }
   }
@@ -119,18 +188,29 @@ async function busy(btn, fn) {
 
 let toastEl = null;
 let toastTimer = 0;
+let toastHideTimer = 0;
+function hideToast() {
+  if (!toastEl) return;
+  toastEl.classList.remove('show');
+  clearTimeout(toastHideTimer);
+  // Let the exit transition play before taking it out of the layout
+  toastHideTimer = setTimeout(() => !toastEl.classList.contains('show') && (toastEl.hidden = true), 260);
+}
 function toast(text, kind = 'ok', actionLabel, onAction) {
-  toastEl ??= document.body.appendChild(h('div', { class: 'toast', role: 'status' }));
+  toastEl ??= document.body.appendChild(h('div', { class: 'toast', role: 'status', hidden: true }));
   clearTimeout(toastTimer);
-  toastEl.className = `toast ${kind}`;
+  clearTimeout(toastHideTimer);
+  toastEl.className = `toast ${kind}${toastEl.hidden ? '' : ' show'}`;
   fill(toastEl,
-    text,
+    h('span', { class: 'toast-ic' }, svgIcon(kind === 'err' ? 'cross' : 'check')),
+    h('span', { class: 'toast-text' }, text),
     actionLabel
-      ? h('button', { type: 'button', class: 'btn secondary small', onclick: () => { toastEl.hidden = true; onAction(); } }, actionLabel)
+      ? h('button', { type: 'button', class: 'toast-action', onclick: () => { hideToast(); onAction(); } }, actionLabel)
       : null,
   );
   toastEl.hidden = false;
-  toastTimer = setTimeout(() => (toastEl.hidden = true), actionLabel ? 10000 : 6000);
+  requestAnimationFrame(() => requestAnimationFrame(() => toastEl.classList.add('show')));
+  toastTimer = setTimeout(hideToast, actionLabel ? 10000 : 6000);
 }
 
 function reauth() {
@@ -255,13 +335,15 @@ async function route() {
   }
   lastHash = location.hash;
   resetPage();
+  sheetNav.close(true);
   const gen = routeGen;
   try {
     const me = await api('GET', '/me');
     if (gen !== routeGen) return;
     if (!me.authenticated) return renderLogin();
     renderNav();
-    fill($app, h('p', { class: 'status', role: 'status' }, 'Chargement…'));
+    window.scrollTo({ top: 0 });
+    fill($app, h('div', { class: 'loading', role: 'status' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), 'Chargement…'));
     const m = location.hash.match(/^#\/video\/(\d+)/);
     if (m) await renderEditor(Number(m[1]));
     else if (location.hash === '#/sync') await renderSync();
@@ -274,7 +356,8 @@ async function route() {
     else if (location.hash === '#/couts') await renderUsage();
     else await renderList();
     if (gen !== routeGen) return;
-    const title = $app.querySelector('h2, h1');
+    const title = $app.querySelector('h1') ?? $app.querySelector('h2');
+    watchLargeTitle(title);
     if (title) {
       title.tabIndex = -1;
       title.focus({ preventScroll: true });
@@ -287,53 +370,231 @@ async function route() {
 }
 window.addEventListener('hashchange', route);
 
+// iOS large-title behaviour: the top bar shows the page name only once the page's own h1 has scrolled under it.
+// Read on scroll (not an observer) because several pages redraw themselves and replace their h1.
+const $topbar = document.querySelector('.topbar');
+let titleTick = 0;
+function syncLargeTitle() {
+  titleTick = 0;
+  const h1 = $app.querySelector('h1');
+  $topbar.classList.toggle('titled', !h1 || h1.getBoundingClientRect().bottom < $topbar.offsetHeight);
+}
+const watchLargeTitle = () => syncLargeTitle();
+window.addEventListener('scroll', () => (titleTick ||= requestAnimationFrame(syncLargeTitle)), { passive: true });
+
+const NAV = [
+  ['Contenu', [['#/', 'Vidéos', 'videos'], ['#/sync', 'Synchronisation', 'sync']]],
+  ['Studio', [['#/studio', 'Statistiques', 'stats'], ['#/musique', 'Musique', 'music'], ['#/visages', 'Reconnaissance', 'faces']]],
+  ['Diffusion', [['#/bibliotheque', 'Bibliothèque', 'library'], ['#/mur', 'Mur des clips', 'wall']]],
+  ['Système', [['#/agents', 'Agents IA', 'agents'], ['#/couts', 'Coûts API', 'costs']]],
+];
+
+async function logout() {
+  if (!confirmLeave()) return;
+  try {
+    await api('POST', '/logout', {});
+  } catch (err) {
+    if (!(err instanceof AuthError)) return alert(err.message);
+  }
+  sheetNav.close(true);
+  renderLogin();
+}
+
 function renderNav() {
   const hash = location.hash;
   const here = hash === '' || hash === '#' || hash === '#/' || hash.startsWith('#/video/') ? '#/' : hash;
-  const link = (href, label) => h('a', { href, 'aria-current': href === here ? 'page' : null }, label);
-  fill($nav,
-    link('#/', 'Vidéos'),
-    link('#/sync', 'Synchronisation'),
-    link('#/studio', 'Stats studio'),
-    link('#/musique', 'Musique'),
-    link('#/visages', 'Reconnaissance'),
-    link('#/mur', 'Mur'),
-    link('#/bibliotheque', 'Bibliothèque'),
-    link('#/agents', 'Agents IA'),
-    link('#/couts', 'Coûts API'),
-    h('a', { href: '/' }, 'Voir le site'),
-    h(
-      'a',
-      {
-        href: '#',
-        onclick: async (e) => {
-          e.preventDefault();
-          if (!confirmLeave()) return;
-          try {
-            await api('POST', '/logout', {});
-          } catch (err) {
-            if (!(err instanceof AuthError)) return alert(err.message);
-          }
-          renderLogin();
-        },
-      },
-      'Déconnexion',
-    ),
-  );
+  document.body.classList.add('authed');
+  const build = () => [
+    NAV.map(([group, items]) =>
+      h('div', { class: 'nav-group' },
+        h('p', { class: 'nav-label' }, group),
+        h('ul', { role: 'list' }, items.map(([href, label, ic]) =>
+          h('li', {}, h('a', { class: 'nav-link', href, 'aria-current': href === here ? 'page' : null }, svgIcon(ic), h('span', {}, label))))))),
+    h('div', { class: 'nav-group nav-foot' },
+      h('ul', { role: 'list' },
+        h('li', {}, h('a', { class: 'nav-link', href: '/' }, svgIcon('external'), h('span', {}, 'Voir le site'))),
+        h('li', {}, h('button', { class: 'nav-link', type: 'button', onclick: logout }, svgIcon('logout'), h('span', {}, 'Déconnexion'))))),
+  ];
+  fill($nav, build());
+  fill($sheetNav, build());
+  $topTitle.textContent = NAV.flatMap(([, items]) => items).find(([href]) => href === here)?.[1] ?? 'Administration';
 }
+
+// --------------------------------------------------------- menu (feuille mobile)
+
+/**
+ * Bottom sheet holding the nav on narrow screens. Springs (Apple's damping ratio + response), not CSS transitions:
+ * a drag can grab it mid-flight, the release velocity carries into the settle, and a flick is projected forward.
+ */
+const sheetNav = (() => {
+  const dlg = document.getElementById('nav-sheet');
+  const btn = document.getElementById('menu-btn');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let y = 0; // presentation value: px below the resting position
+  let anim = null;
+  let closing = false;
+
+  const height = () => dlg.getBoundingClientRect().height || 400;
+  const paint = () => {
+    dlg.style.transform = `translate3d(0, ${y}px, 0)`;
+    dlg.style.setProperty('--p', String(Math.max(0, Math.min(1, 1 - y / height()))));
+  };
+  const stop = () => {
+    anim?.stop();
+    anim = null;
+  };
+  function spring(to, { velocity = 0, damping = 1, response = 0.35, done, until } = {}) {
+    stop();
+    const omega = (2 * Math.PI) / response;
+    let v = velocity;
+    let last = performance.now();
+    let raf = 0;
+    const step = (now) => {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      for (let i = 0; i < 4; i++) {
+        const a = -omega * omega * (y - to) - 2 * damping * omega * v;
+        v += (a * dt) / 4;
+        y += (v * dt) / 4;
+      }
+      if (until?.(y) || (Math.abs(v) < 4 && Math.abs(y - to) < 0.5)) {
+        y = to;
+        paint();
+        anim = null;
+        done?.();
+        return;
+      }
+      paint();
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    anim = { stop: () => cancelAnimationFrame(raf) };
+  }
+  const setOpen = (open) => {
+    btn.setAttribute('aria-expanded', String(open));
+    document.documentElement.classList.toggle('sheet-open', open);
+  };
+  function open() {
+    if (dlg.open && !closing) return;
+    closing = false;
+    if (!dlg.open) dlg.showModal();
+    setOpen(true);
+    // touch-action stays 'none' (drag anywhere) unless the content must scroll on a short screen
+    dlg.classList.toggle('scrollable', dlg.scrollHeight > dlg.clientHeight + 1);
+    if (reduce.matches) {
+      y = 0;
+      paint();
+      return;
+    }
+    if (!anim) y = height();
+    paint();
+    spring(0, { damping: 1, response: 0.38 });
+  }
+  function close(instant = false, velocity = 0) {
+    if (!dlg.open) return;
+    closing = true;
+    setOpen(false);
+    const finish = () => {
+      closing = false;
+      stop();
+      if (dlg.open) dlg.close();
+      y = 0;
+      dlg.style.transform = '';
+      btn.focus({ preventScroll: true });
+    };
+    if (instant || reduce.matches) return finish();
+    // Leaves the way it came in: straight down; done as soon as it is fully off screen
+    const off = height() + 24;
+    spring(off, { velocity, damping: 1, response: 0.32, done: finish, until: (v) => v >= off - 26 });
+  }
+
+  btn.addEventListener('click', () => (dlg.open && !closing ? close() : open()));
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    close();
+  });
+  dlg.addEventListener('click', (e) => {
+    if (e.target.closest('a.nav-link')) close(true);
+  });
+
+  // --- drag to dismiss: 1:1 tracking after a small threshold, rubber band upward, projection on release
+  let drag = null;
+  let dragged = false;
+  // a drag that moved must not also follow the link it started on
+  dlg.addEventListener('click', (e) => {
+    if (!dragged) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+  const rubber = (over, dim) => (over * dim * 0.55) / (dim + 0.55 * Math.abs(over));
+  const project = (v, rate = 0.998) => ((v / 1000) * rate) / (1 - rate);
+  dlg.addEventListener('pointerdown', (e) => {
+    const r = dlg.getBoundingClientRect();
+    // a press on the backdrop (outside the sheet) dismisses it
+    if (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right) {
+      close();
+      return;
+    }
+    // grabbing it while it closes would freeze it half way: let the close finish
+    if (closing || e.button !== 0 || dlg.scrollTop > 0) return;
+    drag = { id: e.pointerId, y0: e.clientY, start: y, live: false, hist: [[e.timeStamp, y]] };
+    stop(); // grab it mid-flight: continue from where it is on screen
+  });
+  dlg.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dy = e.clientY - drag.y0;
+    if (!drag.live) {
+      if (Math.abs(dy) < 8) return;
+      drag.live = true;
+      dlg.setPointerCapture(e.pointerId);
+      dlg.classList.add('dragging');
+    }
+    const raw = drag.start + dy;
+    y = raw >= 0 ? raw : rubber(raw, height());
+    paint();
+    drag.hist.push([e.timeStamp, y]);
+    if (drag.hist.length > 6) drag.hist.shift();
+  });
+  const release = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    dlg.classList.remove('dragging');
+    if (d.live) {
+      dragged = true;
+      setTimeout(() => (dragged = false), 0);
+    }
+    if (!d.live) {
+      if (y !== 0 && !closing) spring(0);
+      return;
+    }
+    const [t0, y0] = d.hist[0];
+    const [t1, y1] = d.hist[d.hist.length - 1];
+    const v = t1 > t0 ? ((y1 - y0) / (t1 - t0)) * 1000 : 0;
+    if (y + project(v) > height() * 0.5) close(false, v);
+    else spring(0, { velocity: v, damping: 0.8, response: 0.3 });
+  };
+  dlg.addEventListener('pointerup', release);
+  dlg.addEventListener('pointercancel', release);
+  matchMedia('(min-width: 64rem)').addEventListener('change', (e) => e.matches && close(true));
+  return { open, close };
+})();
 
 // ----------------------------------------------------------------------- login
 
 function renderLogin() {
   resetPage();
   fill($nav);
+  sheetNav.close(true);
+  fill($sheetNav);
+  document.body.classList.remove('authed');
   const msg = h('p', { class: 'status', role: 'status' });
   const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true, autofocus: true });
   const submit = h('button', { class: 'btn', type: 'submit' }, 'Se connecter');
   const form = h(
     'form',
     {
-      class: 'panel login',
+      class: 'login',
       onsubmit: (e) => {
         e.preventDefault();
         busy(submit, async () => {
@@ -346,12 +607,18 @@ function renderLogin() {
         });
       },
     },
-    h('h2', {}, 'Connexion'),
+    h('div', { class: 'login-brand', 'aria-hidden': 'true' },
+      h('picture', {},
+        h('source', { srcset: '/brand/projet-lisnard-clair.png', media: '(prefers-color-scheme: dark)' }),
+        h('img', { src: '/brand/projet-lisnard.png', alt: '', width: 60, height: 50, class: 'login-logo' })),
+      h('span', { class: 'wordmark' }, h('span', { class: 'wm-a' }, 'Studio'), h('span', { class: 'wm-b' }, 'Lisnard'))),
+    h('h1', {}, 'Administration'),
+    h('p', { class: 'page-desc' }, 'Connecte-toi pour gérer les vidéos, les clips et le studio.'),
     h('label', { class: 'field' }, 'Mot de passe', pw),
     submit,
     msg,
   );
-  fill($app, form);
+  fill($app, h('div', { class: 'login-wrap' }, form));
   pw.focus();
 }
 
@@ -367,14 +634,14 @@ async function renderList() {
     tbody.append(
       h(
         'tr',
-        { class: 'clickable', 'data-q': [v.title, v.channel, v.youtube_id].filter(Boolean).join(' ').toLowerCase(), onclick: () => (location.hash = `#/video/${v.id}`) },
-        h('td', {}, v.thumbnail_url ? h('img', { src: v.thumbnail_url, alt: '', loading: 'lazy' }) : null),
-        h('td', {}, h('div', { class: 't' }, h('a', { href: `#/video/${v.id}` }, v.title || v.youtube_id)), h('div', { class: 'status' }, [v.channel, fmtDuration(v.duration_s)].filter(Boolean).join(' · '))),
-        h('td', {}, fmtDate(v.published_at)),
-        h('td', {}, String(v.segment_count)),
+        { class: 'clickable', 'data-q': [v.title, v.channel, v.youtube_id].filter(Boolean).join(' ').toLowerCase(), onclick: (e) => !e.target.closest('a') && (location.hash = `#/video/${v.id}`) },
+        h('td', { class: 'cell-media' }, v.thumbnail_url ? h('img', { src: v.thumbnail_url, alt: '', loading: 'lazy' }) : h('span', { class: 'thumb-none' }, svgIcon('videos'))),
+        h('td', { class: 'cell-main' }, h('div', { class: 't' }, h('a', { href: `#/video/${v.id}` }, v.title || v.youtube_id)), h('div', { class: 'status' }, [v.channel, fmtDuration(v.duration_s)].filter(Boolean).join(' · '))),
+        h('td', { class: 'cell-date num' }, fmtDate(v.published_at)),
+        h('td', { class: 'cell-count num' }, String(v.segment_count), h('span', { class: 'm-only' }, ` ligne${v.segment_count > 1 ? 's' : ''}`)),
         h(
           'td',
-          {},
+          { class: 'cell-tags' },
           v.translated ? h('span', { class: 'badge ok', title: `Traduit automatiquement depuis ${v.original_lang ?? '?'}` }, `traduit ${v.original_lang ?? ''}→${v.lang ?? ''}`) : null,
           !v.translated && v.lang && v.lang !== 'fr' ? h('span', { class: 'badge warn', title: 'Transcription non traduite' }, `langue : ${v.lang}`) : null,
           v.sync_status === 'pending' ? h('span', { class: 'badge' }, 'en attente') : null,
@@ -386,12 +653,13 @@ async function renderList() {
     );
   }
 
-  const count = h('h2', {}, `Vidéos (${videos.length})`);
-  const none = h('p', { class: 'status', role: 'status', hidden: true }, 'Aucune vidéo ne correspond.');
+  const total = `${videos.length} vidéo${videos.length > 1 ? 's' : ''}`;
+  const count = h('span', { class: 'count-pill', 'aria-live': 'polite' }, total);
+  const none = h('p', { class: 'empty', role: 'status', hidden: true }, 'Aucune vidéo ne correspond à ce filtre.');
   const filter = h('input', {
     type: 'search',
     class: 'text',
-    placeholder: 'Filtrer par titre ou chaîne…',
+    placeholder: 'Filtrer par titre ou chaîne',
     'aria-label': 'Filtrer les vidéos par titre ou chaîne',
     oninput: () => {
       const q = filter.value.trim().toLowerCase();
@@ -400,29 +668,39 @@ async function renderList() {
         tr.hidden = Boolean(q) && !tr.dataset.q.includes(q);
         if (!tr.hidden) shown++;
       }
-      count.textContent = q ? `Vidéos (${shown} sur ${videos.length})` : `Vidéos (${videos.length})`;
+      count.textContent = q ? `${shown} sur ${videos.length}` : total;
       none.hidden = shown > 0;
     },
   });
+  const form = addForm(config);
+  const formPanel = form;
+  form.classList.add('add-panel');
+  form.hidden = videos.length > 0;
+  form.id = 'add-video';
+  const addBtn = h('button', { class: 'btn', type: 'button', 'aria-expanded': String(!form.hidden), 'aria-controls': 'add-video' }, svgIcon('plus'), 'Ajouter une vidéo');
+  addBtn.addEventListener('click', () => {
+    formPanel.hidden = !formPanel.hidden;
+    addBtn.setAttribute('aria-expanded', String(!formPanel.hidden));
+    if (!formPanel.hidden) form.querySelector('input')?.focus();
+  });
   const list = h(
     'section',
-    { class: 'panel' },
-    count,
+    { class: 'panel list-panel' },
     videos.length
       ? [
-          filter,
+          h('div', { class: 'toolbar' }, h('label', { class: 'search-field' }, svgIcon('search'), filter), count),
           none,
-          h(
+          rtable(h(
             'table',
             { class: 'videos list' },
-            h('thead', {}, h('tr', {}, ...['', 'Titre', 'Date', 'Segments', 'Transcription'].map((t) => h('th', {}, t)))),
+            h('thead', {}, h('tr', {}, ...[['', 'Miniature'], ['Titre'], ['Date', '', 'num'], ['Lignes', '', 'num'], ['Transcription']].map(([t, sr, cls]) => h('th', { class: cls }, t || h('span', { class: 'sr-only' }, sr))))),
             tbody,
-          ),
+          )),
         ]
-      : h('p', { class: 'status' }, 'Aucune vidéo pour le moment. Ajoute-en une ci-dessous.'),
+      : h('p', { class: 'empty' }, 'Aucune vidéo pour le moment. Ajoute la première avec le formulaire ci-dessus.'),
   );
 
-  fill($app, addForm(config), list);
+  fill($app, pageHead('Vidéos', 'Les interviews de David Lisnard, leur transcription et leurs clips.', addBtn), formPanel, list);
 }
 
 function addForm(config) {
@@ -520,7 +798,7 @@ async function renderStudioStats() {
   const plural = (n, one, many) => (n > 1 ? many : one);
   const stat = (n, label, hint) => h('div', { class: 'stat', title: hint ?? '' }, h('div', { class: 'n' }, String(n)), h('div', { class: 'l' }, label));
   const grid = h('div', { class: 'stats' });
-  const switcher = h('div', { class: 'pills', role: 'group', 'aria-label': 'Période' });
+  const switcher = h('div', { class: 'pills', role: 'group', 'aria-label': 'Période affichée' });
   const draw = () => {
     const p = st.periods[current];
     const got = p.retrieved ?? p.downloaded + p.shared;
@@ -542,26 +820,26 @@ async function renderStudioStats() {
   const dayRows = [...st.daily].reverse().map((d) =>
     h('tr', {},
       h('td', {}, fmtDate(d.day)),
-      h('td', {}, String(d.created)),
-      h('td', {}, String(d.retrieved ?? d.downloaded + d.shared)),
-      h('td', { class: 'bars' }, h('span', { class: 'bar a', style: `width:${(d.created / max) * 100}%` }), h('span', { class: 'bar b', style: `width:${((d.retrieved ?? d.downloaded + d.shared) / max) * 100}%` }))));
-  const videoRows = st.videos.map((v) => h('tr', {}, h('td', {}, v.title || v.youtube_id), h('td', {}, String(v.created)), h('td', {}, String(v.retrieved ?? v.downloaded))));
+      h('td', { class: 'num' }, String(d.created)),
+      h('td', { class: 'num' }, String(d.retrieved ?? d.downloaded + d.shared)),
+      h('td', { class: 'bars', 'aria-hidden': 'true' }, h('span', { class: 'bar a', style: `width:${(d.created / max) * 100}%` }), h('span', { class: 'bar b', style: `width:${((d.retrieved ?? d.downloaded + d.shared) / max) * 100}%` }))));
+  const videoRows = st.videos.map((v) => h('tr', {}, h('td', {}, v.title || v.youtube_id), h('td', { class: 'num' }, String(v.created)), h('td', { class: 'num' }, String(v.retrieved ?? v.downloaded))));
 
   fill($app,
+    pageHead('Statistiques du studio', 'Combien de clips TikTok et Reels ont été créés, puis téléchargés ou partagés par les visiteurs.', switcher),
     h('section', { class: 'panel' },
-      h('h2', {}, 'Studio TikTok / Reels'),
-      h('p', { class: 'status' }, 'Combien de clips ont été créés, puis téléchargés ou partagés par les visiteurs.'),
-      switcher,
       grid,
-      h('p', { class: 'status' }, `Les personnes sont comptées d’après une empreinte de leur connexion (l’adresse n’est jamais enregistrée, l’empreinte est effacée après ${st.retention_days} jours) : c’est une approximation.`)),
-    h('section', { class: 'panel' },
-      h('h3', {}, '14 derniers jours'),
-      h('table', { class: 'videos' }, h('thead', {}, h('tr', {}, h('th', {}, 'Jour'), h('th', {}, 'Créés'), h('th', {}, 'Récupérés'), h('th', {}, ''))), h('tbody', {}, dayRows))),
-    h('section', { class: 'panel' },
-      h('h3', {}, 'Interviews les plus utilisées'),
-      videoRows.length
-        ? h('table', { class: 'videos' }, h('thead', {}, h('tr', {}, h('th', {}, 'Interview'), h('th', {}, 'Clips créés'), h('th', {}, 'Clips récupérés'))), h('tbody', {}, videoRows))
-        : h('p', { class: 'status' }, 'Aucun clip pour le moment.')),
+      h('p', { class: 'status fine' }, `Les personnes sont comptées d’après une empreinte de leur connexion (l’adresse n’est jamais enregistrée, l’empreinte est effacée après ${st.retention_days} jours) : c’est une approximation.`)),
+    h('div', { class: 'panel-grid' },
+      h('section', { class: 'panel' },
+        h('h2', {}, '14 derniers jours'),
+        h('p', { class: 'legend' }, h('span', { class: 'key a' }, 'Créés'), h('span', { class: 'key b' }, 'Récupérés')),
+        h('table', { class: 'videos compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Jour'), h('th', { class: 'num' }, 'Créés'), h('th', { class: 'num' }, 'Récupérés'), h('th', {}, h('span', { class: 'sr-only' }, 'Graphique')))), h('tbody', {}, dayRows))),
+      h('section', { class: 'panel' },
+        h('h2', {}, 'Interviews les plus utilisées'),
+        videoRows.length
+          ? h('table', { class: 'videos compact' }, h('thead', {}, h('tr', {}, h('th', {}, 'Interview'), h('th', { class: 'num' }, 'Créés'), h('th', { class: 'num' }, 'Récupérés'))), h('tbody', {}, videoRows))
+          : h('p', { class: 'empty' }, 'Aucun clip pour le moment.'))),
   );
 }
 
@@ -681,10 +959,10 @@ async function renderMusicLibrary() {
         offBadge.hidden = t.enabled;
       });
     li.append(
-      own ? h('div', { class: 'mfields' }, titleInput, creditInput) : h('div', { class: 'mfields' }, h('strong', {}, trend ? `${t.rank ? `${t.rank}. ` : ''}${t.title}` : t.title), trend && t.credit ? h('small', {}, ` ${t.credit}`) : null),
+      own ? h('div', { class: 'mfields' }, titleInput, creditInput) : h('div', { class: 'mhead' }, h('strong', {}, trend ? `${t.rank ? `${t.rank}. ` : ''}${t.title}` : t.title), trend && t.credit ? h('small', {}, t.credit) : null),
       h('small', { class: 'mmeta' }, meta, ' ', offBadge),
       h('audio', { controls: true, preload: 'none', src }),
-      h('div', { class: 'actions' },
+      h('div', { class: 'actions mactions' },
         own ? catSelect(t.category, (ev) => patch(ev.target, { category: ev.target.value })) : h('span', { class: 'badge' }, data.categories.find((c) => c.id === t.category)?.label ?? ''),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: t.enabled, onchange: async (ev) => {
           const box = ev.target;
@@ -788,7 +1066,7 @@ async function renderMusicLibrary() {
     );
   }
   draw();
-  fill($app, h('section', { class: 'panel' }, h('h2', {}, 'Musiques du studio'), h('p', { class: 'status' }, 'Les morceaux ajoutés ici apparaissent dans l’onglet « Musique » du studio, rangés par catégorie (motivant, épique, cinématique).')), root);
+  fill($app, pageHead('Musique', 'Les morceaux ajoutés ici apparaissent dans l’onglet « Musique » du studio, rangés par catégorie (motivant, épique, cinématique).'), root);
 }
 
 async function renderFaceReferences() {
@@ -879,9 +1157,9 @@ async function renderFaceReferences() {
   function draw() {
     const n = data.count;
     fill(root,
+      pageHead('Reconnaissance', 'Dans les interviews où plusieurs personnes apparaissent (journaliste, public), le cadrage automatique du studio suit David Lisnard plutôt que la personne la plus visible. Seules les empreintes des visages sont conservées, pas les photos.'),
       h('section', { class: 'panel' },
-        h('h2', {}, 'Reconnaissance de David Lisnard'),
-        h('p', { class: 'status' }, 'Donne des photos de David Lisnard : dans les interviews où plusieurs personnes apparaissent (journaliste, public), le cadrage automatique du studio suivra lui plutôt que la personne la plus visible. Seules les empreintes des visages sont conservées, pas les photos.'),
+        h('h2', {}, 'Ajouter des photos de David Lisnard'),
         data.enabled ? null : unavailable('le cadrage automatique est désactivé sur ce serveur.', 'STUDIO_FACES=off'),
         h('ul', { class: 'tips' },
           h('li', {}, 'Une vingtaine de photos, variées : de face et de trois quarts, avec et sans lunettes, en intérieur et en extérieur, à différentes années.'),
@@ -899,7 +1177,7 @@ async function renderFaceReferences() {
           h('figure', { class: `ref${r.suspicious ? ' suspicious' : ''}` },
             h('img', { src: `/api/admin/faces/references/${r.id}/thumb`, alt: r.name || `Photo ${r.id}`, width: 112, height: 112, loading: 'lazy' }),
             h('figcaption', {}, h('span', { class: 'ref-name', title: r.name }, r.name || `Photo ${r.id}`), r.suspicious ? h('span', { class: 'badge warn' }, 'à vérifier') : null,
-              h('button', { class: 'btn danger small', type: 'button', onclick: (ev) => remove(r, ev.currentTarget) }, 'Retirer'))))),
+              h('button', { class: 'btn danger small', type: 'button', 'aria-label': `Retirer ${r.name || `la photo ${r.id}`}`, onclick: (ev) => remove(r, ev.currentTarget) }, 'Retirer'))))),
         h('div', { class: 'actions' }, updateBtn, redoBtn),
         h('p', { class: 'status' }, 'Les vidéos analysées plus tard utilisent automatiquement les photos actuelles. Pour celles déjà analysées, le premier bouton relance seulement la reconnaissance (pas la détection des visages) ; le second refait toute l’analyse des vidéos analysées avec une définition plus faible (plus long : une vidéo à la fois).')),
     );
@@ -967,37 +1245,40 @@ async function renderWallAdmin() {
 
     const clipRow = (c) =>
       h('tr', { class: c.hidden || c.author_hidden ? 'wall-hidden' : '' },
-        h('td', {}, c.cover ? h('img', { src: c.cover, alt: '', width: 36, height: 64, loading: 'lazy', class: 'wall-thumb' }) : h('span', { class: 'wall-thumb none' }, '·')),
-        h('td', {}, h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, `@${c.author}`), c.hidden || c.author_hidden ? h('span', { class: 'badge' }, 'Masqué') : null, h('div', { class: 'status wall-text' }, c.text)),
-        h('td', { class: 'num' }, fmtNum(c.views)),
-        h('td', { class: 'num' }, fmtNum(c.likes)),
-        h('td', { class: 'num' }, fmtNum(c.comments)),
-        h('td', { class: 'num' }, h('strong', {}, fmtNum(c.score))),
-        h('td', {}, h('div', { class: 'actions' },
+        h('td', { class: 'cell-media', 'data-label': '' }, c.cover ? h('img', { src: c.cover, alt: '', width: 36, height: 64, loading: 'lazy', class: 'wall-thumb' }) : h('span', { class: 'wall-thumb none' }, '·')),
+        h('td', { class: 'cell-main', 'data-label': '' }, h('a', { href: c.url, target: '_blank', rel: 'noopener noreferrer' }, `@${c.author}`), c.hidden || c.author_hidden ? h('span', { class: 'badge' }, 'Masqué') : null, h('div', { class: 'status wall-text' }, c.text)),
+        h('td', { class: 'num cell-num' }, fmtNum(c.views)),
+        h('td', { class: 'num cell-num' }, fmtNum(c.likes)),
+        h('td', { class: 'num cell-num' }, fmtNum(c.comments)),
+        h('td', { class: 'num cell-num' }, h('strong', {}, fmtNum(c.score))),
+        h('td', { class: 'cell-actions', 'data-label': '' }, h('div', { class: 'actions' },
           h('button', { class: 'btn secondary small', type: 'button', onclick: go(() => api('PATCH', `/wall/clips/${c.id}`, { hidden: !c.hidden }), c.hidden ? 'Clip rétabli.' : 'Clip masqué.') }, c.hidden ? 'Rétablir' : 'Masquer'),
           h('button', { class: 'btn secondary small', type: 'button', title: 'Masque tous les clips de cet auteur', onclick: go(() => api('PUT', `/wall/authors/${encodeURIComponent(c.author)}`, { hidden: !c.author_hidden }), c.author_hidden ? 'Auteur rétabli.' : 'Auteur masqué.') }, c.author_hidden ? 'Rétablir l’auteur' : 'Masquer l’auteur'))));
 
     fill(root,
+      pageHead('Mur des clips', `Les TikToks publiés avec #${cfg.hashtag}, classés par score ; les ${cfg.max} meilleurs sont affichés sur la page publique « Le mur ».`,
+        h('a', { class: 'btn secondary', href: '/mur/', target: '_blank', rel: 'noopener' }, 'Voir le mur', svgIcon('external')),
+        refreshBtn),
       h('section', { class: 'panel' },
-        h('h2', {}, 'Mur des clips'),
-        h('p', { class: 'status' }, `Les TikToks publiés avec #${cfg.hashtag} sont récupérés avec Apify (acteur ${cfg.actor}), classés par vues, j’aime et commentaires (score = ${cfg.weights[0]} × vues + ${cfg.weights[1]} × j’aime + ${cfg.weights[2]} × commentaires), et les ${cfg.max} meilleurs sont affichés sur la page publique « Le mur ». `, h('a', { href: '/mur/', target: '_blank' }, 'Voir le mur')),
+        h('h2', {}, 'Actualisation'),
+        h('p', { class: 'status' }, `Les vidéos sont récupérées avec Apify (acteur ${cfg.actor}) et classées par vues, j’aime et commentaires : score = ${cfg.weights[0]} × vues + ${cfg.weights[1]} × j’aime + ${cfg.weights[2]} × commentaires.`),
         !cfg.has_token ? unavailable('la connexion à Apify (récupération des TikToks) n’est pas configurée.', 'APIFY_TOKEN') : null,
         !cfg.enabled ? unavailable('le mur est désactivé.', 'WALL_ENABLED=false') : null,
         h('p', { class: 'status' }, lastText),
         skipped ? h('p', { class: 'status' }, `Écartés : ${skipped}.`) : null,
         last?.status === 'ok' && last.received > 0 && last.kept === 0 ? h('p', { class: 'status err' }, `Aucune vidéo retenue sur ${last.received} reçues : le format des résultats de l’acteur a peut-être changé. Champs du premier élément : ${(last.sample_keys ?? []).join(', ') || '(aucun)'}.`) : null,
         last?.status === 'ok' && last.received === 0 ? h('p', { class: 'status err' }, `Apify n’a renvoyé aucune vidéo pour #${cfg.hashtag} : vérifie l’orthographe du hashtag et le crédit Apify.`) : null,
-        h('p', { class: 'status' }, `Actualisation ${cfg.refresh_hours ? `automatique toutes les ${cfg.refresh_hours} h` : 'à la demande seulement'} · ${fmtNum(cfg.results)} vidéos demandées à chaque fois, soit environ ${perRun.toFixed(2).replace('.', ',')} $ d’Apify par actualisation (1,70 $ pour 1 000 résultats)${cfg.refresh_hours ? `, ${(perRun * (24 / cfg.refresh_hours) * 30).toFixed(0)} $ par mois` : ''}.`),
-        h('div', { class: 'actions' }, refreshBtn)),
+        h('p', { class: 'status' }, `Actualisation ${cfg.refresh_hours ? `automatique toutes les ${cfg.refresh_hours} h` : 'à la demande seulement'} · ${fmtNum(cfg.results)} vidéos demandées à chaque fois, soit environ ${perRun.toFixed(2).replace('.', ',')} $ d’Apify par actualisation (1,70 $ pour 1 000 résultats)${cfg.refresh_hours ? `, ${(perRun * (24 / cfg.refresh_hours) * 30).toFixed(0)} $ par mois` : ''}.`)),
       note,
       h('section', { class: 'panel' },
-        h('h3', {}, `Clips (${fmtNum(counts.total)}, dont ${fmtNum(counts.hidden)} masqué${counts.hidden > 1 ? 's' : ''}, ${fmtNum(counts.covers)} avec vignette)`),
-        data.hidden_authors.length ? h('p', { class: 'status' }, 'Auteurs masqués : ', data.hidden_authors.map((a) => h('button', { class: 'btn secondary small', type: 'button', title: 'Rétablir', onclick: go(() => api('PUT', `/wall/authors/${encodeURIComponent(a)}`, { hidden: false }), 'Auteur rétabli.') }, `@${a} ×`))) : null,
+        h('h2', {}, 'Clips ', h('span', { class: 'count-pill' }, fmtNum(counts.total))),
+        h('p', { class: 'status' }, `${fmtNum(counts.hidden)} masqué${counts.hidden > 1 ? 's' : ''}, ${fmtNum(counts.covers)} avec vignette.`),
+        data.hidden_authors.length ? h('div', { class: 'chips-row' }, h('span', { class: 'status' }, 'Auteurs masqués :'), data.hidden_authors.map((a) => h('button', { class: 'chip-btn', type: 'button', title: 'Rétablir cet auteur', 'aria-label': `Rétablir @${a}`, onclick: go(() => api('PUT', `/wall/authors/${encodeURIComponent(a)}`, { hidden: false }), 'Auteur rétabli.') }, `@${a}`, svgIcon('cross')))) : null,
         data.clips.length
-          ? h('div', { class: 'wall-table-wrap' }, h('table', { class: 'videos wall-table' },
-            h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Clip'), h('th', {}, 'Vues'), h('th', {}, 'J’aime'), h('th', {}, 'Comm.'), h('th', {}, 'Score'), h('th', {}, ''))),
-            h('tbody', {}, data.clips.map(clipRow))))
-          : h('p', { class: 'status' }, 'Aucun clip pour le moment : lance une actualisation.'),
+          ? h('div', { class: 'wall-table-wrap' }, rtable(h('table', { class: 'videos wall-table' },
+            h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr-only' }, 'Vignette')), h('th', {}, 'Clip'), h('th', { class: 'num' }, 'Vues'), h('th', { class: 'num' }, 'J’aime'), h('th', { class: 'num' }, 'Comm.'), h('th', { class: 'num' }, 'Score'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
+            h('tbody', {}, data.clips.map(clipRow)))))
+          : h('p', { class: 'empty' }, 'Aucun clip pour le moment : lance une actualisation.'),
         data.clips.length >= 300 ? h('p', { class: 'status' }, 'Les 300 clips les mieux classés sont listés.') : null),
     );
     if (running) timer = setTimeout(reload, 3000);
@@ -1023,22 +1304,20 @@ async function renderUsage() {
     to.value = data.range.to;
     const t = data.totals;
     const maxDay = Math.max(0.0001, ...data.days.map((d) => d.cost_usd));
+    const meter = (n, label) => h('div', { class: 'stat' }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, label));
     fill(root,
+      pageHead('Coûts API', 'Montants réels facturés, relevés à chaque appel (OpenRouter, Apify). Supadata (crédits) et les banques d’images (gratuites) sont comptées en appels, sans montant.'),
       h('section', { class: 'panel' },
-        h('h2', {}, 'Coûts API'),
-        h('p', { class: 'status' }, 'Montants réels facturés, relevés à chaque appel (OpenRouter, Apify). Supadata (crédits) et les banques d’images (gratuites) sont comptés en appels, sans montant.'),
-        h('table', { class: 'videos' },
-          h('thead', {}, h('tr', {}, h('th', {}, 'Aujourd’hui'), h('th', {}, '7 derniers jours'), h('th', {}, 'Ce mois-ci'), h('th', {}, 'Mois dernier'))),
-          h('tbody', {}, h('tr', {}, [t.today, t.last7, t.month, t.prev_month].map((v) => h('td', { class: 'num' }, usd(v))))))),
+        h('div', { class: 'stats' }, meter(usd(t.today), 'Aujourd’hui'), meter(usd(t.last7), '7 derniers jours'), meter(usd(t.month), 'Ce mois-ci'), meter(usd(t.prev_month), 'Mois dernier'))),
       h('section', { class: 'panel' },
-        h('h3', {}, 'Détail par tâche et par modèle'),
-        h('form', { class: 'actions', onsubmit: (ev) => { ev.preventDefault(); load().catch((e) => (e instanceof AuthError ? renderLogin() : null)); } },
-          h('label', {}, 'Du ', from), h('label', {}, ' au ', to), h('button', { class: 'btn secondary small', type: 'submit' }, 'Afficher')),
+        h('h2', {}, 'Détail par tâche et par modèle'),
+        h('form', { class: 'range-form', onsubmit: (ev) => { ev.preventDefault(); load().catch((e) => (e instanceof AuthError ? renderLogin() : null)); } },
+          h('label', { class: 'field' }, 'Du', from), h('label', { class: 'field' }, 'Au', to), h('button', { class: 'btn secondary', type: 'submit' }, 'Afficher')),
         data.rows.length
-          ? h('div', { class: 'wall-table-wrap' }, h('table', { class: 'videos' },
-            h('thead', {}, h('tr', {}, ['Tâche', 'Fournisseur', 'Modèle', 'Appels', 'Erreurs', 'Tokens entrée', 'Tokens sortie', 'Audio', 'Coût', 'Part', 'Par appel'].map((c) => h('th', {}, c)))),
+          ? h('div', { class: 'wall-table-wrap' }, rtable(h('table', { class: 'videos usage-table' },
+            h('thead', {}, h('tr', {}, ['Tâche', 'Fournisseur', 'Modèle', 'Appels', 'Erreurs', 'Tokens entrée', 'Tokens sortie', 'Audio', 'Coût', 'Part', 'Par appel'].map((c, i) => h('th', { class: i >= 3 ? 'num' : null }, c)))),
             h('tbody', {}, data.rows.map((r) => h('tr', {},
-              h('td', {}, r.label),
+              h('td', { class: 'cell-main', 'data-label': '' }, r.label),
               h('td', {}, r.provider),
               h('td', {}, h('code', {}, r.model || '—')),
               h('td', { class: 'num' }, int(r.calls)),
@@ -1049,19 +1328,19 @@ async function renderUsage() {
               h('td', { class: 'num' }, r.priced_calls ? usd(r.cost_usd) : 'sans montant'),
               h('td', { class: 'num' }, r.priced_calls ? `${Math.round(r.share * 100)} %` : '—'),
               h('td', { class: 'num' }, r.priced_calls ? usd(r.cost_usd / r.priced_calls) : '—')))),
-            h('tfoot', {}, h('tr', {}, h('td', { colspan: 8 }, 'Total de la période'), h('td', { class: 'num' }, usd(data.total)), h('td', { colspan: 2 }, '')))))
-          : h('p', { class: 'status' }, 'Aucun appel sur cette période.')),
+            h('tfoot', {}, h('tr', {}, h('td', { colspan: 8 }, 'Total de la période'), h('td', { class: 'num total' }, usd(data.total)), h('td', { colspan: 2, class: 'pad' }, ''))))))
+          : h('p', { class: 'empty' }, 'Aucun appel sur cette période.')),
       h('section', { class: 'panel' },
-        h('h3', {}, '30 derniers jours'),
+        h('h2', {}, '30 derniers jours'),
         data.days.length
-          ? h('table', { class: 'videos' },
-            h('thead', {}, h('tr', {}, h('th', {}, 'Jour'), h('th', {}, 'Appels'), h('th', {}, 'Coût'), h('th', {}, ''))),
+          ? h('table', { class: 'videos compact' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'Jour'), h('th', { class: 'num' }, 'Appels'), h('th', { class: 'num' }, 'Coût'), h('th', {}, h('span', { class: 'sr-only' }, 'Graphique')))),
             h('tbody', {}, data.days.slice().reverse().map((d) => h('tr', {},
               h('td', {}, new Date(`${d.day}T12:00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' })),
               h('td', { class: 'num' }, int(d.calls)),
               h('td', { class: 'num' }, usd(d.cost_usd)),
-              h('td', {}, h('span', { class: 'usage-bar', style: `width:${Math.round((d.cost_usd / maxDay) * 100)}%` }))))))
-          : h('p', { class: 'status' }, 'Pas encore de données.')),
+              h('td', { class: 'bars', 'aria-hidden': 'true' }, h('span', { class: 'usage-bar', style: `width:${Math.round((d.cost_usd / maxDay) * 100)}%` }))))))
+          : h('p', { class: 'empty' }, 'Pas encore de données.')),
     );
   }
   await load();
@@ -1083,9 +1362,9 @@ async function renderAgentKeys() {
     if (gen === routeGen) draw();
   }
   function draw() {
-    const name = h('input', { type: 'text', maxlength: 80, placeholder: 'Nom (ex. : agent TikTok de Paul)', 'aria-label': 'Nom de la clé' });
-    const create = h('button', { class: 'btn', type: 'submit' }, 'Créer une clé');
-    const form = h('form', { class: 'actions', onsubmit: (ev) => {
+    const name = h('input', { type: 'text', class: 'text', maxlength: 80, placeholder: 'Ex. : agent TikTok de Paul', 'aria-label': 'Nom de la clé' });
+    const create = h('button', { class: 'btn', type: 'submit' }, svgIcon('plus'), 'Créer une clé');
+    const form = h('form', { class: 'inline-form', onsubmit: (ev) => {
       ev.preventDefault();
       busy(create, async () => {
         try {
@@ -1112,33 +1391,34 @@ async function renderAgentKeys() {
       });
     };
     const mcpConfig = JSON.stringify({ mcpServers: { 'lisnard-studio': { type: 'http', url: `${base}/api/agent/mcp`, headers: { Authorization: `Bearer ${fresh?.key ?? 'lsk_…'}` } } } }, null, 2);
+    const active = keys.filter((k) => !k.revoked_at).length;
     fill(root,
+      pageHead('Agents IA', 'Une clé donne à un agent IA les mêmes possibilités qu’un visiteur du studio : choisir les extraits, personnaliser le clip (style, musique, zooms, images), le créer et télécharger le MP4. Aucun accès à l’admin.'),
       h('section', { class: 'panel' },
-        h('h2', {}, 'Agents IA'),
-        h('p', { class: 'status' }, 'Une clé donne à un agent IA les mêmes possibilités qu’un visiteur du studio : choisir les extraits, personnaliser le clip (style, musique, zooms, images), le créer et télécharger le MP4. Aucun accès à l’admin.'),
+        h('h2', {}, 'Nouvelle clé'),
         h('p', { class: 'status' }, 'Serveur MCP : ', h('code', {}, `${base}/api/agent/mcp`), ' · API HTTP : ', h('code', {}, `${base}/api/agent/v1/…`), ' (mêmes routes que ', h('code', {}, '/api/studio'), '), avec l’en-tête ', h('code', {}, 'Authorization: Bearer lsk_…'), '.'),
         form,
-        fresh ? h('div', { class: 'panel' },
+        fresh ? h('div', { class: 'callout ok' },
           h('p', { class: 'status ok' }, `Clé « ${fresh.name} » créée. Copie-la maintenant : elle ne sera plus affichée.`),
-          h('p', {}, h('code', {}, fresh.key), ' ', h('button', { class: 'btn secondary small', type: 'button', onclick: () => navigator.clipboard?.writeText(fresh.key).then(() => status(note, 'Clé copiée.', 'ok')) }, 'Copier')),
+          h('div', { class: 'key-row' }, h('code', { class: 'key' }, fresh.key), h('button', { class: 'btn secondary small', type: 'button', onclick: () => navigator.clipboard?.writeText(fresh.key).then(() => status(note, 'Clé copiée.', 'ok')) }, 'Copier la clé')),
           h('p', { class: 'status' }, 'À transmettre à l’agent avec la clé : le guide docs/agent-guide.md du dépôt et l’adresse du serveur MCP ', h('code', {}, `${base}/api/agent/mcp`), '.'),
           h('p', { class: 'status' }, 'ChatGPT (pas d’en-tête possible) : adresse secrète, à garder comme la clé : ', h('code', {}, `${base}/api/agent/mcp/${fresh.key}`)),
           h('p', { class: 'status' }, 'Configuration MCP (Claude Code, Claude Desktop, Cursor…) :'),
-          h('pre', {}, mcpConfig)) : null),
+          h('pre', { class: 'cmd' }, mcpConfig)) : null),
       note,
       h('section', { class: 'panel' },
-        h('h3', {}, `Clés (${keys.filter((k) => !k.revoked_at).length} active${keys.filter((k) => !k.revoked_at).length > 1 ? 's' : ''})`),
+        h('h2', {}, 'Clés ', h('span', { class: 'count-pill' }, `${active} active${active > 1 ? 's' : ''}`)),
         keys.length
-          ? h('table', { class: 'videos' },
-            h('thead', {}, h('tr', {}, h('th', {}, 'Nom'), h('th', {}, 'Début de la clé'), h('th', {}, 'Créée'), h('th', {}, 'Dernier usage'), h('th', {}, 'Appels'), h('th', {}, ''))),
+          ? rtable(h('table', { class: 'videos keys-table' },
+            h('thead', {}, h('tr', {}, h('th', {}, 'Nom'), h('th', {}, 'Début de la clé'), h('th', {}, 'Créée'), h('th', {}, 'Dernier usage'), h('th', { class: 'num' }, 'Appels'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
             h('tbody', {}, keys.map((k) => h('tr', { class: k.revoked_at ? 'wall-hidden' : '' },
-              h('td', {}, k.name, k.revoked_at ? h('span', { class: 'badge' }, 'Révoquée') : null),
+              h('td', { class: 'cell-main', 'data-label': '' }, h('strong', {}, k.name), k.revoked_at ? h('span', { class: 'badge' }, 'Révoquée') : null),
               h('td', {}, h('code', {}, `${k.hint}…`)),
               h('td', {}, when(k.created_at)),
               h('td', {}, when(k.last_used_at)),
               h('td', { class: 'num' }, Number(k.uses).toLocaleString('fr-FR')),
-              h('td', {}, k.revoked_at ? null : h('button', { class: 'btn secondary small', type: 'button', onclick: revoke(k) }, 'Révoquer'))))))
-          : h('p', { class: 'status' }, 'Aucune clé pour le moment.')),
+              h('td', { class: 'cell-actions', 'data-label': '' }, k.revoked_at ? null : h('button', { class: 'btn danger small', type: 'button', onclick: revoke(k) }, 'Révoquer')))))))
+          : h('p', { class: 'empty' }, 'Aucune clé pour le moment.')),
     );
   }
   draw();
@@ -1184,8 +1464,8 @@ async function renderLibraryAdmin() {
     const { counts, disk, clips, config: cfg } = data;
     const row = (c) =>
       h('tr', { class: c.hidden || c.owner_hidden ? 'wall-hidden' : '' },
-        h('td', {}, c.has_poster ? h('img', { src: `/api/admin/library/clips/${c.id}/poster`, alt: '', width: 36, height: 64, loading: 'lazy', class: 'wall-thumb' }) : h('span', { class: 'wall-thumb none' }, '·')),
-        h('td', {},
+        h('td', { class: 'cell-media', 'data-label': '' }, c.has_poster ? h('img', { src: `/api/admin/library/clips/${c.id}/poster`, alt: '', width: 36, height: 64, loading: 'lazy', class: 'wall-thumb' }) : h('span', { class: 'wall-thumb none' }, '·')),
+        h('td', { class: 'cell-main', 'data-label': '' },
           h('a', { href: `/bibliotheque/?clip=${c.id}`, target: '_blank' }, c.video_title || c.youtube_id),
           c.visibility === 'private' ? h('span', { class: 'badge' }, 'Privé') : null,
           c.hidden ? h('span', { class: 'badge' }, 'Masqué') : null,
@@ -1193,30 +1473,37 @@ async function renderLibraryAdmin() {
           c.file_state !== 'active' ? h('span', { class: 'badge' }, c.file_state === 'pending' ? 'En création' : 'Archivé') : null,
           h('div', { class: 'status' }, `${when(c.created_at)} · auteur ${c.owner_short} · ${Math.round(c.duration_s)} s`),
           c.report_list.length ? h('div', { class: 'status err' }, c.report_list.map((r) => `« ${r.reason || 'sans motif'} »`).join(' · ')) : null),
-        h('td', { class: 'num' }, fmtNum(c.downloads)),
-        h('td', { class: 'num' }, c.rating ? `${String(c.rating).replace('.', ',')} (${c.rating_count})` : '—'),
-        h('td', { class: 'num' }, fmtNum(c.reports)),
-        h('td', {}, h('div', { class: 'actions' },
+        h('td', { class: 'num cell-num' }, fmtNum(c.downloads)),
+        h('td', { class: 'num cell-num' }, c.rating ? `${String(c.rating).replace('.', ',')} (${c.rating_count})` : '—'),
+        h('td', { class: `num cell-num${c.reports ? ' hot' : ''}` }, fmtNum(c.reports)),
+        h('td', { class: 'cell-actions', 'data-label': '' }, h('div', { class: 'actions' },
           h('button', { class: 'btn secondary small', type: 'button', onclick: go(() => api('PATCH', `/library/clips/${c.id}`, { hidden: !c.hidden }), c.hidden ? 'Clip rétabli.' : 'Clip masqué.') }, c.hidden ? 'Rétablir' : 'Masquer'),
           h('button', { class: 'btn secondary small', type: 'button', title: 'Masque tous les clips de cet auteur', onclick: go(() => api('PUT', `/library/owners/${c.owner}`, { hidden: !c.owner_hidden }), c.owner_hidden ? 'Auteur rétabli.' : 'Auteur masqué.') }, c.owner_hidden ? 'Rétablir l’auteur' : 'Masquer l’auteur'),
           c.reports ? h('button', { class: 'btn secondary small', type: 'button', onclick: go(() => api('DELETE', `/library/clips/${c.id}/reports`), 'Signalements effacés.') }, 'Effacer les signalements') : null,
           c.file_state === 'active' ? h('button', { class: 'btn secondary small', type: 'button', onclick: go(() => api('DELETE', `/library/clips/${c.id}/file`), 'Vidéo archivée.', 'Supprimer la vidéo de ce clip (les réglages restent) ?') }, 'Archiver la vidéo') : null,
-          h('button', { class: 'btn secondary small', type: 'button', onclick: go(() => api('DELETE', `/library/clips/${c.id}`), 'Clip supprimé.', 'Supprimer définitivement ce clip ?') }, 'Supprimer'))));
+          h('button', { class: 'btn danger small', type: 'button', onclick: go(() => api('DELETE', `/library/clips/${c.id}`), 'Clip supprimé.', 'Supprimer définitivement ce clip ?') }, 'Supprimer'))));
     const filters = [['recent', 'Récents'], ['reported', `Signalés (${counts.reported})`], ['hidden', 'Masqués'], ['archived', 'Archivés']];
+    const meter = (n, label) => h('div', { class: 'stat' }, h('div', { class: 'n' }, n), h('div', { class: 'l' }, label));
+    const usedPct = disk.max ? Math.min(100, Math.round((disk.used / disk.max) * 100)) : 0;
     fill(root,
+      pageHead('Bibliothèque de clips', 'Les clips publiés depuis le studio, publics ou privés. Publication directe : masque un clip ou un auteur pour le retirer de la page publique.',
+        h('a', { class: 'btn secondary', href: '/bibliotheque/', target: '_blank', rel: 'noopener' }, 'Voir la bibliothèque', svgIcon('external'))),
       h('section', { class: 'panel' },
-        h('h2', {}, 'Bibliothèque de clips'),
-        h('p', { class: 'status' }, 'Les clips publiés depuis le studio, publics ou privés. Publication directe : masque un clip ou un auteur pour le retirer de la page publique. ', h('a', { href: '/bibliotheque/', target: '_blank' }, 'Voir la bibliothèque')),
-        h('p', { class: 'status' }, `${fmtNum(counts.clips)} clips (${fmtNum(counts.public)} publics, ${fmtNum(counts.active)} avec vidéo) · ${fmtNum(counts.owners)} auteurs · ${fmtNum(counts.downloads)} téléchargements`),
-        h('p', { class: 'status' }, `Espace utilisé : ${mb(disk.used)} sur ${mb(disk.max)}${disk.free != null ? ` · ${mb(disk.free)} libres sur le volume` : ''} · vidéos gardées ${cfg.retentionDays} jours · ${cfg.maxPerOwner} clips par auteur${cfg.autohideReports ? ` · masquage automatique à ${cfg.autohideReports} signalements` : ''}.`)),
+        h('div', { class: 'stats' },
+          meter(fmtNum(counts.clips), `clips, dont ${fmtNum(counts.public)} publics`),
+          meter(fmtNum(counts.active), 'avec vidéo'),
+          meter(fmtNum(counts.owners), 'auteurs'),
+          meter(fmtNum(counts.downloads), 'téléchargements')),
+        h('div', { class: 'gauge', role: 'img', 'aria-label': `Espace utilisé : ${mb(disk.used)} sur ${mb(disk.max)}` }, h('span', { style: `width:${usedPct}%` })),
+        h('p', { class: 'status fine' }, `Espace utilisé : ${mb(disk.used)} sur ${mb(disk.max)}${disk.free != null ? ` · ${mb(disk.free)} libres sur le volume` : ''} · vidéos gardées ${cfg.retentionDays} jours · ${cfg.maxPerOwner} clips par auteur${cfg.autohideReports ? ` · masquage automatique à ${cfg.autohideReports} signalements` : ''}.`)),
       note,
       h('section', { class: 'panel' },
-        h('div', { class: 'actions' }, filters.map(([key, label]) => h('button', { class: key === filter ? 'btn small' : 'btn secondary small', type: 'button', 'aria-pressed': String(key === filter), onclick: () => { filter = key; reload(); } }, label))),
+        h('div', { class: 'pills', role: 'group', 'aria-label': 'Clips affichés' }, filters.map(([key, label]) => h('button', { type: 'button', 'aria-pressed': String(key === filter), onclick: () => { filter = key; reload(); } }, label))),
         clips.length
-          ? h('div', { class: 'wall-table-wrap' }, h('table', { class: 'videos wall-table' },
-            h('thead', {}, h('tr', {}, h('th', {}, ''), h('th', {}, 'Clip'), h('th', {}, 'Téléch.'), h('th', {}, 'Note'), h('th', {}, 'Sign.'), h('th', {}, ''))),
-            h('tbody', {}, clips.map(row))))
-          : h('p', { class: 'status' }, 'Aucun clip ici.')),
+          ? h('div', { class: 'wall-table-wrap' }, rtable(h('table', { class: 'videos wall-table lib-table' },
+            h('thead', {}, h('tr', {}, h('th', {}, h('span', { class: 'sr-only' }, 'Vignette')), h('th', {}, 'Clip'), h('th', { class: 'num' }, 'Téléch.'), h('th', { class: 'num' }, 'Note'), h('th', { class: 'num' }, 'Sign.'), h('th', {}, h('span', { class: 'sr-only' }, 'Actions')))),
+            h('tbody', {}, clips.map(row)))))
+          : h('p', { class: 'empty' }, 'Aucun clip ici.')),
     );
   }
   draw();
@@ -1234,10 +1521,10 @@ async function retxPanelFill(panel, gen) {
       o = await api('GET', '/retranscribe/overview');
     } catch (e) {
       if (e instanceof AuthError) return renderLogin();
-      return fill(panel, h('h3', {}, 'Retranscription (Grok + relecture)'), h('p', { class: 'status err' }, e.message));
+      return fill(panel, h('h2', {}, 'Retranscription (Grok + relecture)'), h('p', { class: 'status err' }, e.message));
     }
     if (gen !== routeGen) return;
-    const cap = h('input', { type: 'number', min: 0, max: 200, step: 1, value: o.settings.dailyHours, style: 'width:5rem', 'aria-label': 'Heures d’audio par jour' });
+    const cap = h('input', { type: 'number', min: 0, max: 200, step: 1, value: o.settings.dailyHours, class: 'inline-num', inputmode: 'numeric', 'aria-label': 'Heures d’audio par jour' });
     const save = h('button', { class: 'btn secondary small', type: 'button' }, 'Enregistrer');
     save.addEventListener('click', (ev) => busy(ev.currentTarget, async () => {
       try {
@@ -1258,12 +1545,17 @@ async function retxPanelFill(panel, gen) {
       }
     }));
     fill(panel, ...[
-      h('h3', {}, 'Retranscription (Grok + relecture)'),
+      h('h2', {}, 'Retranscription (Grok + relecture)'),
       h('p', { class: 'status' }, 'Les interviews sont retranscrites à partir du son (Grok STT), puis relues par Claude Haiku : orthographe, ponctuation, noms propres, « euh » retirés, sans jamais reformuler. L’ancienne transcription est sauvegardée et restaurable depuis la page de la vidéo. Les transcriptions corrigées à la main ou traduites ne sont jamais touchées.'),
       !o.configured ? h('p', { class: 'status err' }, 'Indisponible : la clé OpenRouter n’est pas configurée.') : null,
-      h('p', { class: 'status' }, `${o.done} faite${o.done > 1 ? 's' : ''} · ${o.todo} à faire (${hours(o.todo_seconds)} d’audio) · ${o.initial} en méthode initiale après échec${o.running ? ' · 1 en cours' : ''}${o.settings.paused ? ' · EN PAUSE' : ''}.`),
-      h('p', { class: 'status' }, `Aujourd’hui : ${hours(o.seconds_today)} sur ${o.settings.dailyHours} h autorisées, ${usd(o.cost.today)}. Depuis le début : ${usd(o.cost.total)}.`),
-      h('div', { class: 'actions' }, h('label', {}, 'Plafond : ', cap, ' h d’audio par jour '), save, pause),
+      o.settings.paused ? h('p', { class: 'notice' }, 'Retranscription en pause.') : null,
+      h('div', { class: 'stats' },
+        h('div', { class: 'stat' }, h('div', { class: 'n' }, String(o.done)), h('div', { class: 'l' }, `faite${o.done > 1 ? 's' : ''}`)),
+        h('div', { class: 'stat' }, h('div', { class: 'n' }, String(o.todo)), h('div', { class: 'l' }, `à faire (${hours(o.todo_seconds)} d’audio)`)),
+        h('div', { class: 'stat' }, h('div', { class: 'n' }, String(o.initial)), h('div', { class: 'l' }, 'méthode initiale après échec')),
+        h('div', { class: 'stat' }, h('div', { class: 'n' }, usd(o.cost.today)), h('div', { class: 'l' }, `aujourd’hui (${hours(o.seconds_today)} sur ${o.settings.dailyHours} h)`))),
+      h('p', { class: 'status' }, `${o.running ? '1 retranscription en cours. ' : ''}Depuis le début : ${usd(o.cost.total)}.`),
+      h('div', { class: 'actions' }, h('label', { class: 'min-dur' }, 'Plafond ', cap, ' h d’audio par jour'), save, pause),
       o.failures.length
         ? h('details', {}, h('summary', {}, `Échecs récents (${o.failures.length})`),
           h('ul', {}, o.failures.map((f) => h('li', {}, h('a', { href: `#/video/${f.id}` }, f.title || f.youtube_id), ` : ${f.retx_status === 'retry' ? 'nouvelle tentative prévue' : 'méthode initiale gardée'} (${f.retx_error ?? 'erreur inconnue'})`))))
@@ -1323,7 +1615,8 @@ async function renderSync() {
   };
   const when = (d) => (d ? new Date(d).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
   const keyLine = (ok, label, envName, help) =>
-    h('li', {}, ok ? '✅ ' : '❌ ', h('strong', {}, label), ok ? ' : disponible' : ` : fonction indisponible, à activer par le développeur (${help}). `, ok ? null : h('small', { class: 'tech' }, `variable ${envName}`));
+    h('li', { class: ok ? 'ok' : 'no' }, h('span', { class: 'check-ic' }, svgIcon(ok ? 'check' : 'cross')), h('span', {}, h('strong', {}, label), ok ? ' : disponible' : ` : fonction indisponible, à activer par le développeur (${help}). `, ok ? null : h('small', { class: 'tech' }, `variable ${envName}`)));
+  const live = (on, text) => h('p', { class: `live${on ? ' on' : ''}` }, text);
 
   const stat = (n, label, key) => {
     const num = h('div', { class: 'n' }, String(n));
@@ -1334,7 +1627,7 @@ async function renderSync() {
   const state = h(
     'section',
     { class: 'panel' },
-    h('h2', {}, 'Synchronisation automatique'),
+    h('h2', {}, 'Import des vidéos'),
     h(
       'ul',
       { class: 'checks' },
@@ -1364,7 +1657,7 @@ async function renderSync() {
           { class: 'notice' },
           `Traitement en pause. ${o.counts.pending} vidéo${o.counts.pending > 1 ? 's' : ''} en attente ≈ ${o.counts.pending} crédit${o.counts.pending > 1 ? 's' : ''} Supadata. La détection des nouvelles vidéos continue, mais aucune transcription n’est demandée tant que tu n’as pas démarré.`,
         )
-      : h('p', { class: 'status ok' }, '▶ Traitement actif.'),
+      : live(true, 'Traitement actif'),
     o.llm_error
       ? h(
           'p',
@@ -1400,7 +1693,7 @@ async function renderSync() {
     sm.paused
       ? h('p', { class: 'notice' }, 'Génération des résumés en pause : les nouvelles vidéos n’auront pas de résumé tant que tu ne l’as pas relancée.')
       : sm.configured
-        ? h('p', { class: 'status ok' }, 'Génération automatique active.')
+        ? live(true, 'Génération automatique active')
         : null,
     sm.cooldown_until ? h('p', { class: 'status err' }, `Génération suspendue jusqu’à ${when(sm.cooldown_until)} après une erreur du modèle (voir le message ci-dessus).`) : null,
     h(
@@ -1464,7 +1757,7 @@ async function renderSync() {
       },
     },
     h('div', { class: 'row' }, h('label', { class: 'field' }, 'Chaîne YouTube (URL, @nom ou identifiant UC…)', input), h('label', { class: 'field' }, 'Durée minimale (secondes, 0 = aucune)', minD)),
-    h('label', { class: 'radio' }, noShorts, 'Exclure les Shorts (vidéos courtes verticales) : seulement les vidéos longues'),
+    h('label', { class: 'check' }, noShorts, 'Exclure les Shorts (vidéos courtes verticales) : seulement les vidéos longues'),
     h('div', { class: 'actions' }, addBtn, addMsg),
   );
 
@@ -1516,10 +1809,9 @@ async function renderSync() {
   const channels = h(
     'section',
     { class: 'panel' },
-    h('h2', {}, 'Chaînes suivies'),
-    rows.length ? h('div', { class: 'chan-list' }, rows) : h('p', { class: 'status' }, 'Aucune chaîne suivie.'),
-    h('h3', { style: 'margin-top:1.2rem' }, 'Ajouter une chaîne'),
-    addForm,
+    h('h2', {}, 'Chaînes suivies ', h('span', { class: 'count-pill' }, String(rows.length))),
+    rows.length ? h('div', { class: 'chan-list' }, rows) : h('p', { class: 'empty' }, 'Aucune chaîne suivie.'),
+    h('div', { class: 'subsection' }, h('h3', {}, 'Ajouter une chaîne'), addForm),
   );
 
   // --- échecs
@@ -1565,7 +1857,7 @@ async function renderSync() {
       `Les fichiers téléchargés par le site sont supprimés après ${files.retention_days} jours ; ceux déposés à la main ne le sont jamais.`,
     ),
     files.enabled
-      ? h('p', { class: 'status ok' }, `▶ Actif (yt-dlp ${files.ytdlp_version ?? 'pas encore installé'}).`)
+      ? live(true, `Actif (yt-dlp ${files.ytdlp_version ?? 'pas encore installé'})`)
       : h('p', { class: 'notice' }, 'Désactivé. Pour l’activer, le développeur ajoute la variable AUTO_DOWNLOAD=on sur le serveur.'),
     h(
       'div',
@@ -1591,7 +1883,17 @@ async function renderSync() {
 
   const retxPanel = h('section', { class: 'panel' });
   retxPanelFill(retxPanel, gen);
-  fill($app, ...[state, summariesPanel, filesPanel, retxPanel, channels, failed].filter(Boolean));
+  const hadFocus = $app.contains(document.activeElement);
+  fill($app, ...[
+    pageHead('Synchronisation', 'Import automatique des vidéos des chaînes suivies, puis transcription, résumé et téléchargement du fichier.'),
+    state,
+    h('div', { class: 'panel-grid' }, summariesPanel, filesPanel),
+    retxPanel,
+    channels,
+    failed,
+  ].filter(Boolean));
+  // a re-render after an action keeps keyboard users on the page instead of dropping focus to <body>
+  if (hadFocus && !$app.contains(document.activeElement)) $app.focus({ preventScroll: true });
   cleanup(); // a re-render (timer, action) replaces the previous timer instead of adding one
 
   const sigOf = (x) =>
@@ -1631,22 +1933,6 @@ async function renderSync() {
 }
 
 // ---------------------------------------------------------------------- éditeur
-
-const ICONS = {
-  cloud: ['M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z'],
-  laptop: ['M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16'],
-};
-function svgIcon(name) {
-  const NS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(NS, 'svg');
-  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
-  for (const d of ICONS[name] ?? []) {
-    const path = document.createElementNS(NS, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
 
 const usdFmt = (n) => `${Number(n).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.1 ? 4 : 2 })} $`;
 
@@ -1753,11 +2039,9 @@ async function renderEditor(id) {
   }
 
   const info = h(
-    'section',
-    { class: 'panel' },
-    h('h2', {}, video.title || video.youtube_id),
-    statusStrip,
-    h('details', { class: 'vinfo' }, h('summary', {}, 'Infos de la vidéo (titre, chaîne, date, langue)'),
+    'details',
+    { class: 'panel vinfo' },
+    h('summary', {}, h('span', { class: 'sum-title' }, 'Infos de la vidéo'), h('span', { class: 'sum-hint' }, 'Titre, chaîne, date, langue')),
     h(
       'div',
       { class: 'row' },
@@ -1797,9 +2081,13 @@ async function renderEditor(id) {
             'Mettre à jour depuis YouTube',
           )
         : null,
-    )),
-    h('p', { class: 'vlinks' }, h('a', { href: `https://www.youtube.com/watch?v=${video.youtube_id}`, target: '_blank', rel: 'noopener' }, 'Ouvrir sur YouTube ↗')),
+    ),
   );
+  const head = h('div', { class: 'video-head' },
+    h('nav', { class: 'crumbs', 'aria-label': 'Fil d’Ariane' }, h('a', { href: '#/' }, svgIcon('back'), 'Vidéos')),
+    pageHead(video.title || video.youtube_id, [video.channel, fmtDuration(video.duration_s), video.published_at ? fmtDate(video.published_at) : null].filter(Boolean).join(' · ') || null,
+      h('a', { class: 'btn secondary', href: `https://www.youtube.com/watch?v=${video.youtube_id}`, target: '_blank', rel: 'noopener' }, 'Ouvrir sur YouTube', svgIcon('external'))),
+    statusStrip);
 
   // --- liste des segments
   const list = h('div', { class: 'segs' });
@@ -1814,7 +2102,16 @@ async function renderEditor(id) {
   function renderSegs() {
     rowEls.length = 0;
     fill(list);
-    if (!segs.length) list.append(h('p', { class: 'status' }, 'Aucun segment. Utilise « + » ou importe une transcription.'));
+    if (!segs.length) {
+      list.append(h('div', { class: 'empty' },
+        h('p', {}, 'Aucune ligne pour le moment. Ajoute la première, ou importe une transcription depuis « Sources de la transcription ».'),
+        h('button', { class: 'btn secondary small', type: 'button', onclick: () => {
+          segs.push({ start_ms: 0, duration_ms: null, text: '', text_original: null, orig: '', origStart: -1 });
+          markDirty();
+          renderSegs();
+          rowEls[0]?.querySelector('textarea')?.focus();
+        } }, svgIcon('plus'), 'Ajouter une ligne')));
+    }
     segs.forEach((s, i) => {
       const ts = h('input', {
         class: 'ts',
@@ -1846,25 +2143,25 @@ async function renderEditor(id) {
           markDirty();
         },
       });
-      const btn = (label, title, fn) => h('button', { type: 'button', title, 'aria-label': title, onclick: fn }, label);
+      const btn = (ic, title, fn) => h('button', { type: 'button', title, 'aria-label': title, onclick: fn }, svgIcon(ic));
       const row = h(
         'div',
         { class: `tseg${s.text !== s.orig || s.start_ms !== s.origStart ? ' dirty' : ''}` },
         h(
           'div',
           { class: 'tcell' },
-          h('button', { class: 'play', type: 'button', title: 'Écouter à partir d’ici', onclick: () => seek(s.start_ms) }, '▶'),
+          h('button', { class: 'play', type: 'button', title: 'Écouter à partir d’ici', 'aria-label': `Écouter à partir de ${fmtTs(s.start_ms)}`, onclick: () => seek(s.start_ms) }, svgIcon('play')),
           ts,
         ),
         h('div', { class: 'textcell' }, ta, s.text_original ? h('div', { class: 'orig', title: 'Texte d’origine avant traduction' }, s.text_original) : null),
         h(
           'div',
           { class: 'tools' },
-          btn('✂', 'Couper au curseur', () => {
+          btn('cut', 'Couper au curseur', () => {
             const at = ta.selectionStart;
             const left = s.text.slice(0, at).trim();
             const right = s.text.slice(at).trim();
-            if (!left || !right) return toast('Place d’abord le curseur dans le texte, à l’endroit où couper, puis clique sur ✂.', 'err');
+            if (!left || !right) return toast('Place d’abord le curseur dans le texte, à l’endroit où couper, puis clique sur les ciseaux.', 'err');
             const next = segs[i + 1];
             const span = s.duration_ms ?? (next ? next.start_ms - s.start_ms : 0);
             const newStart = s.start_ms + Math.round(Math.max(span, 0) * (left.length / s.text.length));
@@ -1873,7 +2170,7 @@ async function renderEditor(id) {
             markDirty();
             renderSegs();
           }),
-          btn('⤵', 'Fusionner avec la suivante', () => {
+          btn('merge', 'Fusionner avec la suivante', () => {
             const next = segs[i + 1];
             if (!next) return;
             s.text = `${s.text.trim()} ${next.text.trim()}`;
@@ -1883,13 +2180,13 @@ async function renderEditor(id) {
             markDirty();
             renderSegs();
           }),
-          btn('＋', 'Insérer un segment dessous', () => {
+          btn('insert', 'Insérer un segment dessous', () => {
             segs.splice(i + 1, 0, { start_ms: s.start_ms + (s.duration_ms ?? 0), duration_ms: null, text: '', text_original: null, orig: '', origStart: -1 });
             markDirty();
             renderSegs();
             rowEls[i + 1]?.querySelector('textarea').focus();
           }),
-          btn('✕', 'Supprimer', () => {
+          btn('trash', 'Supprimer la ligne', () => {
             const [removed] = segs.splice(i, 1);
             markDirty();
             renderSegs();
@@ -2450,7 +2747,7 @@ async function renderEditor(id) {
 
     clipsPreview = f ? h('video', { class: 'clip-preview', controls: true, preload: 'metadata', playsinline: true, src: `/api/admin/videos/${id}/file?v=${encodeURIComponent(f.uploaded_at)}` }) : null;
 
-    const toggle = h('input', { type: 'checkbox', checked: st.enabled, disabled: !f || !st.has_text });
+    const toggle = h('input', { type: 'checkbox', role: 'switch', checked: st.enabled, disabled: !f || !st.has_text });
     toggle.addEventListener('change', async () => {
       toggle.disabled = true;
       status(clipMsg, toggle.checked ? 'Autorisation… (les extraits sont proposés au passage, environ une minute)' : '');
@@ -2507,7 +2804,7 @@ async function renderEditor(id) {
         h(
         'div',
         { class: 'clips-col' },
-        h('h3', {}, 'Fichier vidéo et diffusion ', h('span', { class: `badge${st.enabled ? ' ok' : ''}` }, label)),
+        h('h2', {}, 'Fichier vidéo et diffusion ', h('span', { class: `badge${st.enabled ? ' ok' : ''}` }, label)),
         st.ffmpeg ? null : unavailable('le dépôt de vidéos est impossible sur ce serveur.', 'ffmpeg absent'),
         st.ffmpeg && !st.render_ready ? unavailable('le studio ne pourra pas créer de clips (le serveur ne sait pas incruster les sous-titres ni encoder la vidéo).', 'ffmpeg sans sous-titres / H.264 ; voir les journaux de démarrage') : null,
         ...fileBlock,
@@ -2533,7 +2830,7 @@ async function renderEditor(id) {
         h(
         'div',
         { class: 'clips-col' },
-        h('h3', {}, 'Extraits proposés par l’IA'),
+        h('h2', {}, 'Extraits proposés par l’IA'),
         sg?.outdated ? h('p', { class: 'status err' }, 'La transcription a changé depuis : régénère les extraits.') : null,
         cards.length ? h('div', { class: 'clip-list' }, cards) : st.llm ? h('p', { class: 'status' }, sg ? 'Aucun passage assez fort dans cette interview : l’IA n’en propose pas (note minimale de 7, salutations et remerciements écartés). Les visiteurs peuvent toujours choisir leur passage à la main dans la transcription.' : 'Pas encore d’extraits.') : unavailable('la proposition d’extraits par l’IA n’est pas configurée.', 'OPENROUTER_API_KEY'),
         h('div', { class: 'actions' }, suggestBtn),
@@ -2577,8 +2874,8 @@ async function renderEditor(id) {
 
   const danger = h(
     'section',
-    { class: 'panel' },
-    h('h3', {}, 'Supprimer la vidéo'),
+    { class: 'panel danger-zone' },
+    h('h2', {}, 'Supprimer la vidéo'),
     h('p', { class: 'status' }, 'Supprime la vidéo et sa transcription. C’est définitif.'),
     h(
       'button',
@@ -2647,7 +2944,7 @@ async function renderEditor(id) {
 
 
   // --- coûts API de cette vidéo
-  const costsPanel = h('section', { class: 'panel' }, h('h3', {}, 'Coûts API de cette vidéo'), h('p', { class: 'status' }, 'Chargement…'));
+  const costsPanel = h('section', { class: 'panel' }, h('h2', {}, 'Coûts API de cette vidéo'), h('p', { class: 'status' }, 'Chargement…'));
   async function loadCosts() {
     try {
       const c = await api('GET', `/videos/${id}/costs`);
@@ -2655,7 +2952,7 @@ async function renderEditor(id) {
       costTotal = c.total;
       refreshStatus();
       fill(costsPanel,
-        h('h3', {}, 'Coûts API de cette vidéo'),
+        h('h2', {}, 'Coûts API de cette vidéo'),
         h('p', { class: 'status' }, 'Montants réels facturés (OpenRouter), par tâche et par modèle, depuis la mise en place du suivi par vidéo. Les totaux de tout le site sont dans « Coûts API » du menu.'),
         c.rows.length
           ? h('table', { class: 'videos' },
@@ -2671,7 +2968,7 @@ async function renderEditor(id) {
       );
     } catch (err) {
       if (err instanceof AuthError) return renderLogin();
-      fill(costsPanel, h('h3', {}, 'Coûts API de cette vidéo'), h('p', { class: 'status err' }, err.message));
+      fill(costsPanel, h('h2', {}, 'Coûts API de cette vidéo'), h('p', { class: 'status err' }, err.message));
     }
   }
   loadCosts();
@@ -2747,7 +3044,7 @@ async function renderEditor(id) {
     h(
       'div',
       { class: 'tx-head' },
-      h('div', { class: 'tx-title' }, h('h3', {}, 'Texte de la transcription'), txCount),
+      h('div', { class: 'tx-title' }, h('h2', {}, 'Texte de la transcription'), txCount),
       h('div', { class: 'tx-actions' }, findToggle, followLabel, foldBtn),
       h('div', { class: 'tx-save' }, saveMsg, saveBtn),
     ),
@@ -2758,11 +3055,11 @@ async function renderEditor(id) {
   const legend = h(
     'div',
     { class: 'panel tx-legend' },
-    h('h3', {}, 'Raccourcis'),
+    h('h2', {}, 'Raccourcis'),
     h(
       'ul',
       {},
-      [['▶', 'écouter à partir de la ligne'], ['✂', 'couper la ligne au curseur'], ['⤵', 'fusionner avec la suivante'], ['＋', 'insérer une ligne dessous'], ['✕', 'supprimer la ligne'], ['Ctrl+S', 'enregistrer']].map(([k, t]) => h('li', {}, h('kbd', {}, k), t)),
+      [['play', 'écouter à partir de la ligne'], ['cut', 'couper la ligne au curseur'], ['merge', 'fusionner avec la suivante'], ['insert', 'insérer une ligne dessous'], ['trash', 'supprimer la ligne'], [null, 'enregistrer', 'Ctrl+S']].map(([ic, t, k]) => h('li', {}, h('kbd', { 'aria-hidden': ic ? 'true' : null }, ic ? svgIcon(ic) : k), t)),
     ),
   );
   const vedit = h('div', { class: 'vedit' }, h('div', { class: 'vedit-side' }, playerBox, legend), txCard);
@@ -2773,7 +3070,7 @@ async function renderEditor(id) {
     ['clips', 'Clips & studio', [clipsPanel]],
     ['resume', 'Résumé', [summaryPanel]],
     ['couts', 'Coûts API', [costsPanel]],
-    ['avance', 'Avancé', [danger]],
+    ['avance', 'Infos et suppression', [info, danger]],
   ];
   let tabKey = 'transcription';
   try {
@@ -2810,9 +3107,9 @@ async function renderEditor(id) {
 
   renderSegs();
   refreshStatus();
+  info.open = true;
   fill($app,
-    h('p', {}, h('a', { href: '#/' }, '← Toutes les vidéos')),
-    info,
+    head,
     tabBar,
     Object.values(tabBodies),
   );
