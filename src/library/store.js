@@ -11,9 +11,9 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { Readable } from 'node:stream';
 import { storageDir } from '../media.js';
 import { bucketConfig, deleteObject, listObjects, presignGet, putFile, statObject } from '../storage/bucket.js';
+import { proxyObject } from '../storage/proxy.js';
 
 const NAME = /^(variants\/)?[A-Za-z0-9]{24}[A-Za-z0-9_.-]*\.mp4$/;
 const dir = () => path.join(storageDir(), 'library');
@@ -115,31 +115,7 @@ export async function serveFile(req, res, name, { download = false, filename = '
   }
   const cfg = bucketConfig();
   if (!cfg) return false;
-  const abort = new AbortController();
-  res.on('close', () => abort.abort());
-  const up = await fetch(presignGet(cfg, keyOf(name), { expiresS: 600 }), {
-    method: req.method === 'HEAD' ? 'HEAD' : 'GET',
-    headers: req.headers.range ? { range: req.headers.range } : {},
-    signal: abort.signal,
-  });
-  if (up.status === 404) return false;
-  if (!up.ok && up.status !== 416) throw new Error(`Bucket : lecture de ${name} refusée (${up.status}).`);
-  res.status(up.status);
-  for (const h of ['content-length', 'content-range', 'last-modified', 'etag']) if (up.headers.get(h)) res.setHeader(h, up.headers.get(h));
-  res.setHeader('Accept-Ranges', 'bytes');
-  res.set(headers);
-  if (download) res.attachment(filename);
-  if (req.method === 'HEAD' || !up.body || up.status === 416) {
-    res.end();
-    return true;
-  }
-  await new Promise((resolve) => {
-    const body = Readable.fromWeb(up.body);
-    body.on('error', () => res.destroy());
-    res.on('close', resolve);
-    body.pipe(res);
-  });
-  return true;
+  return proxyObject(req, res, presignGet(cfg, keyOf(name), { expiresS: 600 }), { headers, download, filename });
 }
 
 /**

@@ -135,14 +135,17 @@ test('parcours complet : la vid√©o part dans le bucket, le studio, la voix et l‚
     const voice = await (await fetch(`${base}/api/studio/videos/${YT}/voice`)).json();
     assert.ok(Array.isArray(voice.silences) || voice.pending, JSON.stringify(voice));
 
-    // 4. the admin player is sent to a short-lived signed link
+    // 4. the admin player gets it from the site itself (its CSP only allows media from its own origin), streamed from the bucket with Range
     const login = await fetch(`${base}/api/admin/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: 'pw-test' }) });
     const cookie = login.headers.get('set-cookie').split(';')[0];
-    const adminFile = await fetch(`${base}/api/admin/videos/${rows[0].id}/file`, { headers: { Cookie: cookie }, redirect: 'manual' });
-    assert.equal(adminFile.status, 302);
-    const loc = new URL(adminFile.headers.get('location'));
-    assert.equal(Number(loc.searchParams.get('X-Amz-Expires')), 3600);
-    assert.equal((await fetch(loc, { headers: { range: 'bytes=0-99' } })).status, 206);
+    const adminFile = await fetch(`${base}/api/admin/videos/${rows[0].id}/file`, { headers: { Cookie: cookie, Range: 'bytes=0-99' }, redirect: 'manual' });
+    assert.equal(adminFile.status, 206);
+    assert.equal(adminFile.headers.get('content-range'), `bytes 0-99/${size}`);
+    assert.equal(adminFile.headers.get('content-type'), 'video/mp4');
+    assert.ok(Buffer.from(await adminFile.arrayBuffer()).equals((await fs.readFile(src)).subarray(0, 100)));
+    const whole = await fetch(`${base}/api/admin/videos/${rows[0].id}/file`, { headers: { Cookie: cookie } });
+    assert.equal(whole.status, 200);
+    assert.equal(Buffer.from(await whole.arrayBuffer()).length, size);
 
     // 5. the file check sees it in the bucket; once gone from the bucket too, it is reported missing
     assert.deepEqual(await checkVideoFiles({ recheckMs: 0 }), { checked: 1, missing: 0, reset: 0, skipped: null });
