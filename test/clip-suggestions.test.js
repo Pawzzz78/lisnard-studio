@@ -37,6 +37,21 @@ test('réponse du modèle : JSON tolérant, erreur claire sinon', () => {
   assert.equal(parseClipJson('Voici : {"clips":[]} merci').length, 0);
   assert.equal(parseClipJson('{"autre":1}').length, 0);
   for (const bad of ['', 'pas de json', '{"clips": [oups}']) assert.throws(() => parseClipJson(bad), LlmError);
+  // réponse coupée par la limite de tokens : les extraits complets sont gardés, le dernier (coupé) est ignoré
+  const cut = parseClipJson('{"clips":[{"start":1,"end":9,"title":"a \\"b\\" {c}"},{"start":12,"end":30,"title":"deux"},{"start":40,"end":60,"title":"cou');
+  assert.deepEqual(cut.map((c) => c.start), [1, 12]);
+  assert.equal(cut[0].title, 'a "b" {c}');
+});
+
+test('tranche illisible : une nouvelle demande, et l\'erreur seulement si elle échoue aussi', async () => {
+  const data = rows(60, 5, SUBSTANCE);
+  let n = 0;
+  const flaky = async () => (++n === 1 ? '{"clips":[oups' : '{"clips":[]}');
+  assert.deepEqual(await suggestClipsFor(data, { complete: flaky, model: 'faux' }), []);
+  assert.equal(n, 2);
+  n = 0;
+  await assert.rejects(suggestClipsFor(data, { complete: async () => (n++, 'pas de json'), model: 'faux' }), LlmError);
+  assert.equal(n, 2);
 });
 
 test('extrait : horaires de la transcription, durée contrôlée, titre nettoyé', () => {

@@ -203,8 +203,37 @@ export function parseClipJson(raw) {
     const obj = JSON.parse(text.slice(a, b + 1));
     return Array.isArray(obj.clips) ? obj.clips : [];
   } catch {
+    const salvaged = salvageClips(text);
+    if (salvaged.length) return salvaged;
     throw new LlmError('Réponse du modèle illisible (JSON invalide).');
   }
+}
+
+/** Récupère les objets complets d'un tableau "clips" tronqué (réponse coupée par la limite de tokens) ou mal fermé. */
+function salvageClips(text) {
+  const arr = text.indexOf('[', Math.max(0, text.indexOf('"clips"')));
+  if (arr < 0) return [];
+  const out = [];
+  let depth = 0;
+  let begin = -1;
+  let inStr = false;
+  for (let i = arr + 1; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inStr = false;
+    } else if (ch === '"') inStr = true;
+    else if (ch === '{') {
+      if (depth++ === 0) begin = i;
+    } else if (ch === '}' && depth > 0 && --depth === 0) {
+      try {
+        out.push(JSON.parse(text.slice(begin, i + 1)));
+      } catch {
+        // objet corrompu : on l'ignore et on continue
+      }
+    }
+  }
+  return out;
 }
 
 const DEFAULT_TAGS = ['#lisnard', '#politique'];
@@ -316,8 +345,18 @@ export async function suggestClipsFor(rows, { complete = completeWithOpenRouter,
   await forEachLimit(windows.length, 3, async (w) => {
     const win = windows[w];
     const user = `${head ? `${head}\n\nTranscription :\n` : ''}${linesFor(segs, win)}`;
-    const raw = await complete({ model, system: systemPrompt(CLIP_LIMITS.perWindow), user, maxTokens: 8000, feature: 'extraits', videoId }, { maxAttempts: 3, timeoutMs: 180_000 });
-    for (const c of parseClipJson(raw)) {
+    let proposals;
+    for (let attempt = 1; !proposals; attempt++) {
+      const raw = await complete({ model, system: systemPrompt(CLIP_LIMITS.perWindow), user, maxTokens: 8000, feature: 'extraits', videoId }, { maxAttempts: 3, timeoutMs: 180_000 });
+      try {
+        proposals = parseClipJson(raw);
+      } catch (e) {
+        // Window of a long interview: one unreadable answer must not discard the other windows already paid for, so ask once more
+        console.error(`Extraits (tranche ${w + 1}/${windows.length}, essai ${attempt}) : ${e.message} ${String(raw ?? '').length} car., fin : ${JSON.stringify(String(raw ?? '').slice(-200))}`);
+        if (attempt >= 2) throw e;
+      }
+    }
+    for (const c of proposals) {
       stats.proposed++;
       const clip = buildClip(c, segs, win, { snap });
       if (!clip) continue;
