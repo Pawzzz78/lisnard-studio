@@ -181,7 +181,7 @@ test('génération : extraits stockés avec les horaires de la transcription, co
   assert.match(seen.system, /accroche immédiate/);
   assert.match(seen.system, /punchline/);
   assert.doesNotMatch(seen.system, /au moins un extrait toutes les 2 à 3 minutes/); // plus de quota : mieux vaut peu d'extraits excellents
-  assert.match(seen.system, /Mieux vaut 3 extraits excellents que 15 moyens/);
+  assert.match(seen.system, /un extrait de remplissage est pire que pas d'extrait/);
   assert.match(seen.system, /\{"clips":\[\]\}/);
   assert.match(seen.system, /Ne propose JAMAIS/);
   assert.match(seen.system, /salutations et l'accueil/);
@@ -207,7 +207,7 @@ test('génération : tranches multiples pour une longue transcription, erreurs c
   await setSegments(rows(500, 5, `${SUBSTANCE} `.repeat(6))); // environ 120 000 caractères : plusieurs tranches
   const calls = [];
   const complete = async (req) => {
-    const first = Number(req.user.match(/^\[(\d+)\]/)[1]);
+    const first = Number(req.user.match(/^\[(\d+)\]/m)[1]);
     calls.push(first);
     return JSON.stringify({ clips: [{ start: first + 2, end: first + 9, title: `Extrait ${first}`, why: 'ok', score: 9 }] });
   };
