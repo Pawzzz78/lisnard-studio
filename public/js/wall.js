@@ -216,6 +216,28 @@ function render() {
   sub.textContent = podium.length ? `Du ${podium.length + 1}ᵉ au ${all.length}ᵉ rang` : `Classés selon ${by}`;
 }
 
+/** Compteur de l'en-tête : vues cumulées depuis le début (le même pour toutes les périodes), qui défile une fois jusqu'au total. */
+let totalShown = null;
+// the display font has no narrow no-break space (French thousands separator): a plain no-break space keeps « 391 950 » apart
+const bigNumber = (n) => full.format(n).replace(/\u202f/g, '\u00a0');
+function showTotal(t, tag) {
+  const box = $('total');
+  box.hidden = !t?.views;
+  if (!t?.views || totalShown === t.views) return;
+  $('total-clips').textContent = `cumulées par les ${full.format(t.clips)} vidéo${t.clips > 1 ? 's' : ''} publiée${t.clips > 1 ? 's' : ''} avec #${tag} depuis le début`;
+  const out = $('total-views');
+  const from = totalShown ?? 0;
+  totalShown = t.views;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return void (out.textContent = bigNumber(t.views));
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / 1400);
+    out.textContent = bigNumber(Math.round(from + (t.views - from) * (1 - (1 - k) ** 3)));
+    if (k < 1 && totalShown === t.views) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 /** Affiche la réponse du serveur pour la période choisie. */
 function show(data) {
   data ??= loaded.get(state.period);
@@ -227,6 +249,7 @@ function show(data) {
   $('stamp-n').textContent = Math.min(data.total, state.max);
   $('stamp').hidden = !data.total || data.enabled === false;
   $('wall-bar').hidden = data.enabled === false || (!data.total && state.period === 'all');
+  showTotal(data.totals, data.hashtag);
   $('updated').textContent = data.updated_at ? `Mis à jour ${ago(data.updated_at)}, ${new Date(data.updated_at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : '';
   $('explain').textContent = `Le mur présente les ${data.max} meilleurs clips ; les onglets les réordonnent. Chaque clip reçoit un score : ${pts(data.weights.views)} par vue, ${pts(data.weights.likes)} par j’aime et ${pts(data.weights.comments)} par commentaire. Sont repris les clips publiés avec #${data.hashtag}.`;
   if (state.total) $('state').textContent = '';

@@ -243,6 +243,7 @@ test('mur vide avant la première actualisation ; admin protégée ; sans jeton 
   const empty = await call('GET', '/api/wall', undefined, false);
   assert.equal(empty.status, 200);
   assert.deepEqual([empty.body.clips, empty.body.total, empty.body.updated_at, empty.body.hashtag], [[], 0, null, 'projetlisnard']);
+  assert.deepEqual(empty.body.totals, { views: 0, clips: 0 });
   assert.match(empty.headers.get('cache-control'), /max-age=60/);
   for (const [m, p] of [['GET', '/api/admin/wall'], ['POST', '/api/admin/wall/refresh'], ['PATCH', '/api/admin/wall/clips/1234567'], ['PUT', '/api/admin/wall/authors/x']]) assert.equal((await call(m, p, {}, false)).status, 401, `${m} ${p}`);
   delete process.env.APIFY_TOKEN;
@@ -286,6 +287,9 @@ test('actualisation : résultats d\'Apify enregistrés, filtrés, classés ; vig
   // eve et fred ont les compteurs par défaut de l'aide `item` : 100 j'aime et 10 commentaires
   assert.deepEqual(top.clips.map((c) => [c.id.slice(-1), c.score, c.rank]), [['3', 510250, 1], ['1', 132000, 2], ['2', 130000, 3], ['9', 1560, 4], ['7', 1550, 5], ['4', 1150, 6]]);
   assert.equal(top.total, 6);
+  // compteur : vues cumulées de tous les clips gardés (pub et autre hashtag écartés), depuis le début
+  assert.deepEqual(top.totals, { views: 100_000 + 20_000 + 500_000 + 1_000 + 50 + 60, clips: 6 });
+  assert.deepEqual((await call('GET', '/api/wall?period=7', undefined, false)).body.totals, top.totals, 'le même quelle que soit la période');
   assert.ok(top.updated_at);
   assert.deepEqual(top.weights, { views: 1, likes: 10, comments: 50 });
   const c1 = top.clips.find((c) => c.id.endsWith('1'));
@@ -330,6 +334,8 @@ test('modération : clip masqué ou auteur masqué disparaît du mur, et le rest
   assert.ok(!(await ids()).includes('3'));
   assert.equal((await call('PUT', '/api/admin/wall/authors/@Alice', { hidden: true })).status, 200); // insensible à la casse et au @
   assert.ok(!(await ids()).includes('1'));
+  const totals = async () => (await call('GET', '/api/wall', undefined, false)).body.totals;
+  assert.deepEqual(await totals(), { views: 20_000 + 1_000 + 50 + 60, clips: 4 }, 'les clips masqués ne comptent pas');
   assert.equal((await call('PUT', '/api/admin/wall/authors/../x', { hidden: true })).status, 404);
   assert.equal((await call('PUT', '/api/admin/wall/authors/a b', { hidden: true })).status, 400);
   const o = (await call('GET', '/api/admin/wall')).body;
@@ -349,6 +355,7 @@ test('modération : clip masqué ou auteur masqué disparaît du mur, et le rest
   assert.ok(!after.some((c) => c.id.endsWith('3') || c.id.endsWith('1')));
   assert.equal(after.find((c) => c.id.endsWith('2')).views, 40_000);
   assert.ok(after.some((c) => c.id.endsWith('8')));
+  assert.deepEqual(await totals(), { views: 40_000 + 1_000 + 50 + 60 + 5, clips: 5 }, 'le compteur suit l’actualisation');
   // démasquer
   await call('PATCH', '/api/admin/wall/clips/7000000000000000003', { hidden: false });
   await call('PUT', '/api/admin/wall/authors/alice', { hidden: false });

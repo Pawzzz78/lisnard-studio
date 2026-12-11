@@ -8,6 +8,12 @@
 .hero-stamp span { font-size: .95rem; font-style: italic; letter-spacing: .08em; text-transform: uppercase; margin-bottom: -1.2rem; }
 .hero-stamp strong { font-size: 3.6rem; font-style: italic; margin-top: .6rem; }
 .hero-stamp[hidden] { display: none; }
+/* compteur : vues cumulées de toutes les vidéos du hashtag depuis le début */
+.hero .wall-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; margin: 1.6rem 0 0; opacity: 1; }
+.wall-total[hidden] { display: none; }
+.wall-total strong { font-family: Fraunces, Georgia, serif; font-style: italic; font-weight: 800; font-size: clamp(2.4rem, 8vw, 3.6rem); line-height: 1; color: var(--color-chamois); font-variant-numeric: tabular-nums; }
+.wall-total span { font-size: .8rem; font-weight: 800; text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+.wall-total small { flex-basis: 100%; font-size: .9rem; opacity: .85; }
 
 /* le mur : papier légèrement pointillé */
 .wall { padding: 0 0 3.2rem; position: relative; background-image: radial-gradient(rgba(29, 37, 122, .07) 1px, transparent 1.2px); background-size: 22px 22px; }
