@@ -498,6 +498,10 @@ Deuxième section du site, `/mur/` : un mur des meilleurs TikToks publiés avec 
 - **Actualisation** : automatique toutes les `WALL_REFRESH_HOURS` heures (**72**, soit tous les 3 jours, par défaut ; 0 pour seulement à la demande), et à la demande dans l'admin
   (onglet « Mur », au plus une toutes les 2 minutes). Un échec n'efface rien : le mur garde ses clips et l'admin voit l'erreur ; on réessaie au bout
   d'une heure. Coût indicatif (1,70 $ pour 1 000 résultats) : 100 vidéos tous les 3 jours reviennent à environ 1,70 $ par mois ; l'admin l'affiche.
+- **Compteur** : en haut du mur, le total des vues TikTok de toutes les vidéos visibles du hashtag enregistrées depuis le début (somme de
+  `wall_clips.views`, clips masqués exclus), avec leur nombre ; il avance à chaque actualisation, comme le classement (`wallTotals`, champ
+  `totals` de `GET /api/wall`, identique pour toutes les périodes). Chaque vidéo garde les chiffres de la dernière actualisation où Apify
+  l'a renvoyée : une vidéo qui n'est plus dans les `WALL_RESULTS` résultats demandés garde ses derniers chiffres connus.
 - **Classement** : `score = vues × 1 + j'aime × 10 + commentaires × 50` (`WALL_WEIGHTS="1,10,50"`), calculé à la lecture. **Le mur ne montre que les 13 meilleurs clips** (`WALL_MAX`, 13 par défaut) : les 100 vidéos récupérées servent à les choisir. Le visiteur peut
   réordonner ces 13 par vues, j'aime, ou commentaires (sans nouvel appel au serveur : un seul chargement par période), ou choisir les 13 meilleurs des 7 derniers jours (**période affichée par défaut**), des 30 derniers jours ou depuis le début (s'il n'y a aucun clip récent, un bouton propose de voir depuis le début) ; les trois premiers du classement forment le podium. Adresses partageables :
   `/mur/?tri=vues&periode=30` (la période par défaut, 7 jours, n'apparaît pas dans l'adresse ; `periode=tout` pour depuis le début).

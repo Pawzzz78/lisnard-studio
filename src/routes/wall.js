@@ -1,7 +1,7 @@
 /** Mur des clips (public) : classement des TikToks du hashtag suivi, lu dans la base ; vignettes copiées sur le serveur. */
 import { Router } from 'express';
 import { HttpError, ah, jsonErrors } from '../http-error.js';
-import { PERIODS, SORTS, coverPath, lastOkAt, lastRun, listWall, wallConfig } from '../wall/wall.js';
+import { PERIODS, SORTS, coverPath, lastOkAt, lastRun, listWall, wallConfig, wallTotals } from '../wall/wall.js';
 
 export const wallRouter = Router();
 
@@ -14,10 +14,11 @@ wallRouter.get(
     const period = String(req.query.period ?? 'all');
     if (!Object.hasOwn(SORTS, sort)) throw new HttpError(400, 'Classement inconnu.');
     if (!Object.hasOwn(PERIODS, period)) throw new HttpError(400, 'Période inconnue.');
-    const [list, last, okAt] = await Promise.all([listWall({ sort, period, limit: req.query.limit, offset: req.query.offset }), lastRun(), lastOkAt()]);
+    const [list, last, okAt, totals] = await Promise.all([listWall({ sort, period, limit: req.query.limit, offset: req.query.offset }), lastRun(), lastOkAt(), wallTotals()]);
     res.set('Cache-Control', 'public, max-age=60');
     res.json({
       ...list,
+      totals, // all-time views of every visible clip of the hashtag, whatever the period shown
       sort,
       period,
       hashtag: cfg.hashtag,

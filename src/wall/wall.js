@@ -179,6 +179,19 @@ export async function listWall({ sort = 'score', period = 'all', limit = 24, off
   return { clips: rows.map((r, i) => present(r, off + i + 1)), total: total[0].n, max: cfg.max };
 }
 
+/**
+ * Compteur du mur : vues cumulées sur TikTok de toutes les vidéos visibles du hashtag enregistrées depuis le début (les clips masqués par
+ * l'admin n'y comptent pas). Chaque vidéo garde les chiffres de la dernière actualisation où elle a été vue : le compteur avance avec le classement.
+ */
+export async function wallTotals() {
+  const cfg = wallConfig();
+  const { rows } = await pool.query(
+    `SELECT COALESCE(sum(c.views), 0)::bigint AS views, count(*)::int AS clips FROM wall_clips c WHERE ${VISIBLE} AND ${ON_TAG('$1')}`,
+    [cfg.hashtag],
+  );
+  return { views: Number(rows[0].views), clips: rows[0].clips };
+}
+
 // --- vignettes ----------------------------------------------------------------------------------------------------------------------
 
 export const coversDir = () => path.join(storageDir(), 'wall', 'covers');
