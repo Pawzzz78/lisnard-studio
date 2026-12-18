@@ -1854,7 +1854,7 @@ async function renderSync() {
       'p',
       { class: 'status' },
       `Dès qu’une vidéo a sa transcription, son fichier est téléchargé (${files.max_height} p au plus, vidéos de ${Math.round(files.min_duration_s / 60)} min ou plus), les clips sont autorisés et les extraits proposés. `,
-      `Les fichiers téléchargés par le site sont supprimés après ${files.retention_days} jours ; ceux déposés à la main ne le sont jamais.`,
+      `Les fichiers des interviews publiées il y a plus de ${files.retention_days} jours sont supprimés, déposés à la main compris (gardés au moins 7 jours après le dépôt).`,
     ),
     files.enabled
       ? live(true, `Actif (yt-dlp ${files.ytdlp_version ?? 'pas encore installé'})`)

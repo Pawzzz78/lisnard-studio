@@ -5,8 +5,10 @@
  *     ffprobe (mêmes contrôles qu'un dépôt à la main) et rangé sur le volume (<STORAGE_DIR>/videos). La base ne garde que ses références.
  *  2. Les clips sont alors autorisés tout seuls (une seule fois : si l'admin les désactive ensuite, le choix est respecté) et les extraits
  *     sont proposés par le modèle.
- *  3. Les fichiers téléchargés par le site (file_source = 'auto') sont supprimés après VIDEO_RETENTION_DAYS jours (90 par défaut), jamais
- *     ceux déposés à la main. La transcription et les réglages des clips restent.
+ *  3. Les fichiers des interviews publiées il y a plus de VIDEO_RETENTION_DAYS jours (90 par défaut) sont supprimés, qu'ils aient été
+ *     téléchargés par le site ou déposés à la main (un dépôt à la main est gardé au moins MANUAL_GRACE_DAYS jours après le dépôt, pour
+ *     pouvoir clipper une interview ancienne). La transcription et les réglages des clips restent. Le nettoyage tourne même si le
+ *     téléchargement automatique est coupé.
  *
  * Variables : voir .env.example (AUTO_DOWNLOAD, AUTO_DOWNLOAD_*, VIDEO_RETENTION_DAYS, YTDLP_*).
  * Les noms de fichiers ne viennent que de l'identifiant YouTube (11 caractères sûrs) ; yt-dlp est lancé sans shell, avec l'adresse
@@ -276,13 +278,20 @@ export async function enableReadyClips({ suggest = generateClipSuggestions, cfg 
   return rows.length;
 }
 
-/** Supprime les fichiers téléchargés par le site au-delà de la durée de conservation ; la transcription et les clips restent. */
+/** Un fichier déposé à la main est gardé au moins ce nombre de jours après le dépôt, même pour une interview ancienne. */
+export const MANUAL_GRACE_DAYS = 7;
+
+/**
+ * Supprime les fichiers des interviews publiées il y a plus de la durée de conservation (téléchargées par le site ou déposées à la main ;
+ * sans date de publication, la date du dépôt compte) ; la transcription et les clips restent.
+ */
 export async function purgeOldFiles({ cfg = fetchConfig(), inUse = videoInUse } = {}) {
   const { rows } = await pool.query(
     `SELECT id, youtube_id FROM videos
-     WHERE file_source = 'auto' AND file_name IS NOT NULL
-       AND COALESCE(published_at, file_uploaded_at) < now() - make_interval(days => $1::int)`,
-    [cfg.retentionDays],
+     WHERE file_name IS NOT NULL
+       AND COALESCE(published_at, file_uploaded_at) < now() - make_interval(days => $1::int)
+       AND (file_source = 'auto' OR file_uploaded_at IS NULL OR file_uploaded_at < now() - make_interval(days => $2::int))`,
+    [cfg.retentionDays, MANUAL_GRACE_DAYS],
   );
   let removed = 0;
   for (const v of rows) {
@@ -291,7 +300,7 @@ export async function purgeOldFiles({ cfg = fetchConfig(), inUse = videoInUse } 
     await removeFaces(v.id);
     await pool.query(
       `UPDATE videos SET file_name = NULL, file_size = NULL, file_duration_s = NULL, file_width = NULL, file_height = NULL, file_has_audio = NULL,
-         file_uploaded_at = NULL, file_source = NULL, clips_enabled = FALSE, auto_enabled_at = NULL WHERE id = $1 AND file_source = 'auto'`,
+         file_uploaded_at = NULL, file_source = NULL, clips_enabled = FALSE, auto_enabled_at = NULL WHERE id = $1`,
       [v.id],
     );
     removed++;
@@ -348,7 +357,13 @@ export async function runFetchCycle(deps = {}) {
 }
 
 export function startVideoFetcher() {
-  if (!fetchConfig().enabled) return;
+  if (!fetchConfig().enabled) {
+    // no automatic download: old files are still removed, every 6 hours
+    const purge = () => purgeOldFiles().catch((e) => console.error(`vidéos (nettoyage) : ${e.message}`));
+    setTimeout(purge, 2 * 60_000).unref();
+    setInterval(purge, 6 * HOUR).unref();
+    return;
+  }
   const tick = () => runFetchCycle().catch((e) => console.error(`vidéos : ${e.message}`));
   setTimeout(tick, 60_000).unref();
   setInterval(tick, 5 * 60_000).unref();

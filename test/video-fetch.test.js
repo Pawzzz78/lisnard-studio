@@ -302,7 +302,7 @@ test('un fichier déposé à la main pendant le téléchargement n\'est jamais r
   assert.equal(await fs.readFile(videoFile(40), 'utf8'), 'FICHIER DEPOSE A LA MAIN'); // le fichier manuel est intact : le site ne l'a ni remplacé ni supprimé
 });
 
-test('conservation : fichiers téléchargés supprimés après 90 jours, jamais ceux déposés à la main', { skip: !enabled }, async () => {
+test('conservation : fichiers des interviews de plus de 90 jours supprimés, déposés à la main compris (au moins 7 jours après le dépôt)', { skip: !enabled }, async () => {
   await fs.mkdir(path.join(process.env.STORAGE_DIR, 'videos'), { recursive: true });
   const make = async (n, opts) => {
     const v = await addVideo(n, { file: `${ID(n)}.mp4`, ...opts });
@@ -310,7 +310,9 @@ test('conservation : fichiers téléchargés supprimés après 90 jours, jamais 
     return v;
   };
   const oldAuto = await make(50, { published: '100 days', source: 'auto', enabledClips: true });
-  await make(51, { published: '100 days', source: null, enabledClips: true }); // manuel
+  await make(51, { published: '100 days', source: null, enabledClips: true }); // manuel, déposé à l'instant : gardé (délai de grâce)
+  const oldManual = await make(54, { published: '100 days', source: null, enabledClips: true }); // manuel, déposé il y a 10 jours : supprimé
+  await db.pool.query("UPDATE videos SET file_uploaded_at = now() - interval '10 days' WHERE id = $1", [oldManual.id]);
   await make(52, { published: '10 days', source: 'auto', enabledClips: true }); // récent
   await make(53, { published: '100 days', source: 'auto', enabledClips: true }); // clip en cours de création
   await db.pool.query('INSERT INTO video_faces (video_id, file_stamp, frames, fps, status) VALUES ($1, $2, $3, 5, $4) ON CONFLICT DO NOTHING', [oldAuto.id, 'x', '[]', 'ready']).catch(() => {});
@@ -321,6 +323,9 @@ test('conservation : fichiers téléchargés supprimés après 90 jours, jamais 
   assert.equal(await exists(videoFile(50)), false);
   assert.equal((await db.pool.query('SELECT 1 FROM video_faces WHERE video_id = $1', [oldAuto.id]).catch(() => ({ rows: [] }))).rows.length, 0);
   assert.equal((await db.pool.query('SELECT count(*)::int AS n FROM segments WHERE video_id = $1', [oldAuto.id])).rows[0].n, 3); // la transcription reste
+  const goneManual = await row(54);
+  assert.deepEqual([goneManual.file_name, goneManual.file_source, goneManual.clips_enabled], [null, null, false], 'dépôt manuel ancien supprimé');
+  assert.equal(await exists(videoFile(54)), false);
   for (const n of [51, 52, 53]) {
     assert.equal((await row(n)).file_name, `${ID(n)}.mp4`, `vidéo ${n} intacte`);
     assert.equal(await exists(videoFile(n)), true);
@@ -330,7 +335,7 @@ test('conservation : fichiers téléchargés supprimés après 90 jours, jamais 
   process.env.VIDEO_RETENTION_DAYS = '5';
   assert.ok((await vf.purgeOldFiles({ cfg: fetchConfig(), inUse: () => false })) >= 2);
   assert.equal(await exists(videoFile(52)), false);
-  assert.equal(await exists(videoFile(51)), true); // toujours le fichier manuel
+  assert.equal(await exists(videoFile(51)), true); // dépôt manuel récent : toujours dans son délai de grâce
   delete process.env.VIDEO_RETENTION_DAYS;
 });
 
